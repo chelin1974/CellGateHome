@@ -34,7 +34,7 @@ public final class DoorbellWatcher {
   private final Set<String> seen = new LinkedHashSet<>();
   private boolean primed;
 
-  public DoorbellWatcher(List<Bell> bells, List<String> ringPhrases) {
+  public DoorbellWatcher(final List<Bell> bells, final List<String> ringPhrases) {
     this.bells = List.copyOf(bells);
     final var lower = new ArrayList<String>();
     for (final var p : ringPhrases) {
@@ -47,15 +47,15 @@ public final class DoorbellWatcher {
    * Feeds in the latest activity entries (newest first). Rings a doorbell for each new "someone's
    * here" entry. Returns how many rings were fired (zero while priming), for tests and logging.
    */
-  public synchronized int onActivity(List<LogEntry> entries) {
+  public synchronized int onActivity(final List<LogEntry> entries) {
     if (entries == null) {
       return 0;
     }
     // Walk oldest-first so, when several visits arrived between polls, they ring in order.
     final var list = new ArrayList<LogEntry>(entries);
-    int fired = 0;
-    for (int i = list.size() - 1; i >= 0; i--) {
-      final LogEntry entry = list.get(i);
+    var fired = 0;
+    for (var i = list.size() - 1; i >= 0; i--) {
+      final var entry = list.get(i);
       final String signature = signature(entry);
       if (!seen.add(signature)) {
         continue; // already handled
@@ -72,8 +72,8 @@ public final class DoorbellWatcher {
     return fired;
   }
 
-  private int ring(LogEntry entry) {
-    final GateDoorbell target = pick(location(entry));
+  private int ring(final LogEntry entry) {
+    final var target = pick(location(entry));
     if (target == null) {
       return 0;
     }
@@ -83,19 +83,19 @@ public final class DoorbellWatcher {
   }
 
   /** The unit's location name ("Front gate"), from the entry's module. */
-  private static String location(LogEntry entry) {
+  private static String location(final LogEntry entry) {
     final var module = entry.module();
     return module == null || module.propertyLocation() == null
         ? null : module.propertyLocation().name();
   }
 
   /** The doorbell for this entry: by location match, or the sole doorbell when there is one. */
-  private GateDoorbell pick(String location) {
+  private GateDoorbell pick(final String location) {
     if (bells.size() == 1) {
       return bells.get(0).doorbell();
     }
     if (location != null && !location.isBlank()) {
-      final String loc = location.toLowerCase(Locale.ROOT);
+      final var loc = location.toLowerCase(Locale.ROOT);
       for (final var b : bells) {
         if (b.location() != null && !b.location().isBlank()
             && loc.contains(b.location().toLowerCase(Locale.ROOT))) {
@@ -106,12 +106,12 @@ public final class DoorbellWatcher {
     return null; // ambiguous across several gates; skip rather than ring the wrong one
   }
 
-  private boolean isRing(LogEntry entry) {
-    final String description = entry.description();
+  private boolean isRing(final LogEntry entry) {
+    final var description = entry.description();
     if (description == null) {
       return false;
     }
-    final String d = description.toLowerCase(Locale.ROOT);
+    final var d = description.toLowerCase(Locale.ROOT);
     for (final var phrase : ringPhrases) {
       if (d.contains(phrase)) {
         return true;
@@ -121,7 +121,7 @@ public final class DoorbellWatcher {
   }
 
   /** A stable fingerprint for an entry, so the same log line is never rung twice. */
-  private static String signature(LogEntry entry) {
+  private static String signature(final LogEntry entry) {
     if (entry.ID() != null) {
       return "id:" + entry.ID();
     }

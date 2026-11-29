@@ -65,7 +65,7 @@ public record Watchman(
   }
 
   /** Builds the units from {@code getModules}' reply, skipping deleted ports. */
-  public static List<Watchman> from(List<Module> modules) {
+  public static List<Watchman> from(final List<Module> modules) {
     final var out = new ArrayList<Watchman>();
     for (final var m : modules == null ? List.<Module>of() : modules) {
       final var ports = new ArrayList<Port>();
@@ -111,14 +111,14 @@ public record Watchman(
     return ports.stream().filter(Port::isCamera).findFirst();
   }
 
-  public Optional<Port> port(long portId) {
+  public Optional<Port> port(final long portId) {
     return ports.stream().filter(p -> p.id() == portId).findFirst();
   }
 
   /** The input that reports this gate's position: its parent, or else the unit's only sensor. */
-  public Optional<Port> statusSensorFor(Port gate) {
+  public Optional<Port> statusSensorFor(final Port gate) {
     if (gate.parentId() != null) {
-      final Optional<Port> parent = port(gate.parentId()).filter(Port::isSensor);
+      final var parent = port(gate.parentId()).filter(Port::isSensor);
       if (parent.isPresent()) {
         return parent;
       }
@@ -132,11 +132,11 @@ public record Watchman(
     return "WTM-EVO".equalsIgnoreCase(hardwareModel);
   }
 
-  private static String trim(String s) {
+  private static String trim(final String s) {
     return s == null ? null : s.trim();
   }
 
-  private static long orZero(Long v) {
+  private static long orZero(final Long v) {
     return v == null ? 0L : v;
   }
 }

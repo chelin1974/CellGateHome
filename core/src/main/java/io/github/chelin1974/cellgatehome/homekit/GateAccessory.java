@@ -63,13 +63,13 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
   private volatile Instant assumedOpenUntil = Instant.EPOCH;
   private volatile Instant assumedOpenSince = Instant.EPOCH;
 
-  public GateAccessory(int id, String name, String serial, String firmware, Trigger trigger,
-      ScheduledExecutorService scheduler) {
+  public GateAccessory(final int id, final String name, final String serial, final String firmware, final Trigger trigger,
+      final ScheduledExecutorService scheduler) {
     this(id, name, serial, firmware, trigger, scheduler, Duration.ZERO);
   }
 
-  public GateAccessory(int id, String name, String serial, String firmware, Trigger trigger,
-      ScheduledExecutorService scheduler, Duration assumeOpenFor) {
+  public GateAccessory(final int id, final String name, final String serial, final String firmware, final Trigger trigger,
+      final ScheduledExecutorService scheduler, final Duration assumeOpenFor) {
     this.id = id;
     this.name = name;
     this.serial = serial;
@@ -81,8 +81,8 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
   }
 
   /** Feeds in a freshly polled state. Null means "not reported"; fires HomeKit on a change. */
-  public void updateOpen(Boolean nowOpen) {
-    Boolean was = open;
+  public void updateOpen(final Boolean nowOpen) {
+    final var was = open;
     open = nowOpen;
     if (nowOpen != null && optimisticOpening && nowOpen) {
       optimisticOpening = false; // the gate really opened; stop faking it
@@ -138,14 +138,14 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
    *
    * @return true when the gate was not assumed open before and now is
    */
-  public synchronized boolean assumeOpen(Instant since, Instant until) {
+  public synchronized boolean assumeOpen(final Instant since, final Instant until) {
     if (!until.isAfter(assumedOpenUntil)) {
       return false;
     }
-    boolean was = withinAssumedWindow();
+    final var was = withinAssumedWindow();
     assumedOpenSince = since;
     assumedOpenUntil = until;
-    long delay = Duration.between(Instant.now(), until).toMillis();
+    final var delay = Duration.between(Instant.now(), until).toMillis();
     if (delay <= 0) {
       return false; // already over by the time it was heard about
     }
@@ -168,7 +168,7 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
    * <p>Ignored for an opening that began after {@code at}, so a close command read late from
    * the activity log cannot cancel an opening that came after it.
    */
-  public synchronized void endAssumedOpen(Instant at) {
+  public synchronized void endAssumedOpen(final Instant at) {
     if (at.isBefore(assumedOpenSince) || !withinAssumedWindow()) {
       return;
     }
@@ -187,7 +187,7 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
     // isOpen(), not the raw field, so an assumed open shows as open here too - otherwise Home
     // snapped back to closed the moment the "opening" window ended, on a gate that had in
     // fact just opened.
-    Boolean o = isOpen();
+    final var o = isOpen();
     // Unknown state reads as closed: HomeKit has no "unknown", and closed is the safe default.
     return CompletableFuture.completedFuture(
         Boolean.TRUE.equals(o) ? CurrentDoorStateEnum.OPEN : CurrentDoorStateEnum.CLOSED);
@@ -203,7 +203,7 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
   }
 
   @Override
-  public CompletableFuture<Void> setTargetDoorState(TargetDoorStateEnum state) {
+  public CompletableFuture<Void> setTargetDoorState(final TargetDoorStateEnum state) {
     if (state == TargetDoorStateEnum.CLOSED) {
       // CellGate controls closing, not us. Snap the tile back to where the gate actually is.
       log.info("ignored a request to close \"{}\": the gate closes on its own.", name);
@@ -233,7 +233,7 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
     // The gate is open now. On hardware that reports a position the next poll says so and
     // that wins; on hardware that never does, this is the only thing that will.
     if (!assumeOpenFor.isZero()) {
-      Instant now = Instant.now();
+      final Instant now = Instant.now();
       assumeOpen(now, now.plus(assumeOpenFor));
     }
     // When the window ends, fall back to the real polled state.
@@ -257,7 +257,7 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
   }
 
   @Override
-  public void subscribeCurrentDoorState(HomekitCharacteristicChangeCallback callback) {
+  public void subscribeCurrentDoorState(final HomekitCharacteristicChangeCallback callback) {
     onCurrent.set(callback);
   }
 
@@ -267,7 +267,7 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
   }
 
   @Override
-  public void subscribeTargetDoorState(HomekitCharacteristicChangeCallback callback) {
+  public void subscribeTargetDoorState(final HomekitCharacteristicChangeCallback callback) {
     onTarget.set(callback);
   }
 
@@ -277,7 +277,7 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
   }
 
   @Override
-  public void subscribeObstructionDetected(HomekitCharacteristicChangeCallback callback) {
+  public void subscribeObstructionDetected(final HomekitCharacteristicChangeCallback callback) {
     // Never changes.
   }
 
@@ -323,8 +323,8 @@ public final class GateAccessory implements GarageDoorOpenerAccessory {
     return CompletableFuture.completedFuture(HomeKitNames.firmware(firmware));
   }
 
-  private static void fire(AtomicReference<HomekitCharacteristicChangeCallback> ref) {
-    HomekitCharacteristicChangeCallback cb = ref.get();
+  private static void fire(final AtomicReference<HomekitCharacteristicChangeCallback> ref) {
+    final var cb = ref.get();
     if (cb != null) {
       cb.changed();
     }
