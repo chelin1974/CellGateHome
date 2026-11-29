@@ -80,11 +80,11 @@ public final class CellGateClient {
 
   /** Thrown when CellGate can't be reached or rejects the request. */
   public static class CellGateException extends RuntimeException {
-    public CellGateException(String message) {
+    public CellGateException(final String message) {
       super(message);
     }
 
-    public CellGateException(String message, Throwable cause) {
+    public CellGateException(final String message, final Throwable cause) {
       super(message, cause);
     }
   }
@@ -108,7 +108,7 @@ public final class CellGateClient {
   record Session(String token, String key, String csrf, long userId, long accountId,
       String username, Instant since) {}
 
-  public CellGateClient(String email, String password, Duration requestTimeout) {
+  public CellGateClient(final String email, final String password, final Duration requestTimeout) {
     this(email, password, CellGateCrypto.portal(), requestTimeout,
         Map.of(ACCOUNTKIT, ACCOUNTKIT, DEVICE_ACTION, DEVICE_ACTION, LOG, LOG));
   }
@@ -117,8 +117,8 @@ public final class CellGateClient {
    * @param hosts where each portal host is really reached, keyed by its production URL; tests
    *     point all three at a local server
    */
-  CellGateClient(String email, String password, CellGateCrypto crypto, Duration requestTimeout,
-      Map<String, String> hosts) {
+  CellGateClient(final String email, final String password, final CellGateCrypto crypto, final Duration requestTimeout,
+      final Map<String, String> hosts) {
     this.email = email;
     this.password = password;
     this.crypto = crypto;
@@ -130,7 +130,7 @@ public final class CellGateClient {
     this.activityApi = new ActivityApi(apiClient(hosts.get(LOG), requestTimeout));
   }
 
-  private static ApiClient apiClient(String baseUri, Duration requestTimeout) {
+  private static ApiClient apiClient(final String baseUri, final Duration requestTimeout) {
     final var uri = URI.create(baseUri);
     final var client = new ApiClient();
     client.setHttpClientBuilder(HttpClient.newBuilder());
@@ -178,7 +178,7 @@ public final class CellGateClient {
   }
 
   private Session session() {
-    final Session s = session;
+    final var s = session;
     if (s == null || Duration.between(s.since(), Instant.now()).compareTo(SESSION_LIFE) >= 0) {
       return signIn();
     }
@@ -195,7 +195,7 @@ public final class CellGateClient {
   }
 
   /** Opens (triggers) a gate. The unit decides how long it stays open. */
-  public void triggerGate(Watchman unit, Watchman.Port gate) {
+  public void triggerGate(final Watchman unit, final Watchman.Port gate) {
     call("momentaryActuation", s -> {
       actionsApi.momentaryActuation(
           encryptedBody(actuation(s, unit, gate), s.key()), RESPONSE_TYPE, csrf(s), headers(s));
@@ -205,7 +205,7 @@ public final class CellGateClient {
   }
 
   /** Asks the camera to take a fresh picture; it lands in the activity log a moment later. */
-  public void takePicture(Watchman unit, Watchman.Port camera) {
+  public void takePicture(final Watchman unit, final Watchman.Port camera) {
     call("takePicture", s -> {
       actionsApi.takePicture(
           encryptedBody(actuation(s, unit, camera), s.key()), RESPONSE_TYPE, csrf(s), headers(s));
@@ -214,7 +214,7 @@ public final class CellGateClient {
     log.info("asked \"{}\" to take a picture", camera.name());
   }
 
-  private static ActuationPlaintext actuation(Session s, Watchman unit, Watchman.Port port) {
+  private static ActuationPlaintext actuation(final Session s, final Watchman unit, final Watchman.Port port) {
     return new ActuationPlaintext(unit.modemId(), unit.serial(), unit.id(), port.id(),
         port.entryType(), port.number(), s.userId(), true);
   }
@@ -226,7 +226,7 @@ public final class CellGateClient {
    * <p>{@code filter} and {@code propertyLocationIDList} look optional and are not: leave either
    * out and the server answers {@code Count: 0} - the same as an account with no activity.
    */
-  public List<LogEntry> activity(int count) {
+  public List<LogEntry> activity(final int count) {
     return call("getLogs", s -> {
       final var plaintext = new GetLogsPlaintext(1, count, s.accountId(), s.username(),
           List.of("CreatedOn DESC"), new LogFilter(null, null, null, null, null, null, null,
@@ -239,12 +239,12 @@ public final class CellGateClient {
   }
 
   /** The property locations the user can see, which the activity log is filtered by. */
-  private List<Long> propertyLocationIds(Session s) throws ApiException {
+  private List<Long> propertyLocationIds(final Session s) throws ApiException {
     final var cached = locationIds;
     if (cached != null && cached.getKey() == s) {
       return cached.getValue();
     }
-    List<PropertyLocationId> reply = devicesApi.getPropertyLocationIds(
+    final var reply = devicesApi.getPropertyLocationIds(
         crypto.encrypt("AccountID=0&UserID=" + s.userId()), Map.of(), encryptedKey(s),
         RESPONSE_TYPE, csrf(s), headers(s));
     final List<Long> ids = (reply == null ? List.<PropertyLocationId>of() : reply).stream()
@@ -256,7 +256,7 @@ public final class CellGateClient {
   }
 
   /** The latest picture on each camera port, as the dashboard shows them; empty, never null. */
-  public List<PortImage> cameraImages(List<Long> cameraPortIds, Integer timezoneId) {
+  public List<PortImage> cameraImages(final List<Long> cameraPortIds, final Integer timezoneId) {
     return call("getPortsImage", s -> {
       final var plaintext = new PortsImagePlaintext(timezoneId == null ? 0 : timezoneId, cameraPortIds);
       final var reply = devicesApi.getPortsImage(
@@ -266,12 +266,12 @@ public final class CellGateClient {
   }
 
   /** Fetches a stored image's bytes by its attachment name, or empty if it isn't there. */
-  public Optional<byte[]> image(String attachment) {
+  public Optional<byte[]> image(final String attachment) {
     try {
       return call("getLogImage", s -> {
         // The raw name goes into the plaintext query; the whole query is encrypted, so no
         // escaping here.
-        final File file = activityApi.getLogImage(crypto.encrypt("filename=" + attachment),
+        final var file = activityApi.getLogImage(crypto.encrypt("filename=" + attachment),
             encryptedKey(s), RESPONSE_TYPE, csrf(s), headers(s));
         try {
           return Optional.of(Files.readAllBytes(file.toPath()));
@@ -298,12 +298,12 @@ public final class CellGateClient {
 
   /** A 404, kept apart from other failures so {@link #image} can answer "not there". */
   private static final class NotFound extends CellGateException {
-    NotFound(String message) {
+    NotFound(final String message) {
       super(message);
     }
   }
 
-  private <T> T call(String operation, Call<T> call) {
+  private <T> T call(final String operation, final Call<T> call) {
     try {
       return call.run(session());
     } catch (ApiException e) {
@@ -311,8 +311,8 @@ public final class CellGateClient {
     }
   }
 
-  private CellGateException failure(String operation, ApiException e) {
-    final int code = e.getCode();
+  private CellGateException failure(final String operation, final ApiException e) {
+    final var code = e.getCode();
     if (code == 401) {
       session = null;
       return new CellGateException("CellGate ended the session (HTTP 401)");
@@ -339,7 +339,7 @@ public final class CellGateClient {
    * A plaintext record as the portal's {@code {"Data":…,"Value":…}} body: its JSON encrypted,
    * and the session key encrypted ({@code ""} before sign-in).
    */
-  private EncryptedBody encryptedBody(Object plaintext, String sessionKey) {
+  private EncryptedBody encryptedBody(final Object plaintext, final String sessionKey) {
     final String json;
     try {
       json = plaintextMapper().writeValueAsString(plaintext);
@@ -358,7 +358,7 @@ public final class CellGateClient {
    * explicit nulls, and that is the shape the server was checked against.
    */
   private ObjectMapper plaintextMapper() {
-    ObjectMapper m = plaintextMapper;
+    var m = plaintextMapper;
     if (m == null) {
       m = mapper.rebuild()
           .changeDefaultPropertyInclusion(v -> v.withValueInclusion(
@@ -372,19 +372,19 @@ public final class CellGateClient {
   private volatile ObjectMapper plaintextMapper;
 
   /** The session key, encrypted for a {@code value} query parameter; null when there is none. */
-  private String encryptedKey(Session s) {
+  private String encryptedKey(final Session s) {
     return s.key().isEmpty() ? null : crypto.encrypt(s.key());
   }
 
-  private static String csrf(Session s) {
+  private static String csrf(final Session s) {
     return s.csrf().isEmpty() ? null : s.csrf();
   }
 
-  private static Map<String, String> headers(Session s) {
+  private static Map<String, String> headers(final Session s) {
     return Map.of("is_e", IS_E, "AuthToken", "Bearer " + s.token(), "AuthKey", s.key());
   }
 
-  private static long orZero(Long v) {
+  private static long orZero(final Long v) {
     return v == null ? 0L : v;
   }
 }

@@ -81,14 +81,14 @@ class CellGateClientTest {
     server.stop(0);
   }
 
-  private void handle(HttpExchange exchange) throws IOException {
-    final String path = exchange.getRequestURI().getPath();
+  private void handle(final HttpExchange exchange) throws IOException {
+    final var path = exchange.getRequestURI().getPath();
     final var raw = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
     final var query = new HashMap<String, String>();
-    final String q = exchange.getRequestURI().getRawQuery();
+    final var q = exchange.getRequestURI().getRawQuery();
     if (q != null) {
       for (final var pair : q.split("&")) {
-        final int eq = pair.indexOf('=');
+        final var eq = pair.indexOf('=');
         query.put(pair.substring(0, eq),
             decrypt(URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8)));
       }
@@ -101,7 +101,7 @@ class CellGateClientTest {
       logins.incrementAndGet();
     }
 
-    final Object[] reply = replies.getOrDefault(path, new Object[] {200, ""});
+    final var reply = replies.getOrDefault(path, new Object[] {200, ""});
     final byte[] bytes = reply[1] instanceof byte[] b ? b : ((String) reply[1]).getBytes(StandardCharsets.UTF_8);
     exchange.getResponseHeaders().add("Content-Type",
         reply[1] instanceof byte[] ? "application/octet-stream" : "application/json");
@@ -112,9 +112,9 @@ class CellGateClientTest {
     exchange.close();
   }
 
-  private String decrypt(String blob) {
+  private String decrypt(final String blob) {
     try {
-      final PrivateKey key = keys.getPrivate();
+      final var key = keys.getPrivate();
       final var cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding");
       final var out = new StringBuilder();
       for (final var piece : blob.split("check")) {
@@ -129,7 +129,7 @@ class CellGateClientTest {
     }
   }
 
-  private JsonNode decryptedData(String path) {
+  private JsonNode decryptedData(final String path) {
     return MAPPER.readTree(decrypt(received.get(path).body().path("Data").asString()));
   }
 
@@ -137,8 +137,8 @@ class CellGateClientTest {
   void signInSendsTheCredentialsEncryptedWithAnEmptyValue() {
     final var session = client.signIn();
 
-    final Received login = received.get("/api/AccountKit/userlogin");
-    final JsonNode data = decryptedData("/api/AccountKit/userlogin");
+    final var login = received.get("/api/AccountKit/userlogin");
+    final var data = decryptedData("/api/AccountKit/userlogin");
     assertEquals("owner@example.com", data.path("username").asString());
     assertEquals("pw", data.path("password").asString());
     assertEquals("", login.body().path("Value").asString());
@@ -156,7 +156,7 @@ class CellGateClientTest {
   void aGetHasItsWholeQueryEncryptedAndCarriesTheSession() {
     final List<Watchman> units = client.devices();
 
-    final Received get = received.get("/api/Dashboard/getModules");
+    final var get = received.get("/api/Dashboard/getModules");
     assertEquals("GET", get.method());
     assertEquals(Map.of("request", "UserId=7&AccountID=0", "value", "key-1"), get.query());
     assertEquals("Bearer tok-1", get.headers().get("authtoken"));
@@ -171,10 +171,10 @@ class CellGateClientTest {
 
   @Test
   void triggeringAGateSendsTheActuationEncryptedAndAcceptsAnEmptyReply() {
-    final Watchman unit = client.devices().get(0);
+    final var unit = client.devices().get(0);
     client.triggerGate(unit, unit.gates().get(0));
 
-    final JsonNode data = decryptedData("/api/EVOhttp/EVOWTMMomentaryActuationRequest");
+    final var data = decryptedData("/api/EVOhttp/EVOWTMMomentaryActuationRequest");
     assertEquals(15841, data.path("ModuleModemId").asLong());
     assertEquals(78847, data.path("ModulePortId").asLong());
     assertEquals("Gate", data.path("ModuleType").asString());
@@ -193,12 +193,12 @@ class CellGateClientTest {
 
     final var entries = client.activity(20);
 
-    final Received locations = received.get("/api/useraccesscode/GetPropertyLocationIDs");
+    final var locations = received.get("/api/useraccesscode/GetPropertyLocationIDs");
     assertEquals("POST", locations.method());
     assertEquals(Map.of("request", "AccountID=0&UserID=7", "value", "key-1"), locations.query());
     assertEquals("{}", locations.rawBody(), "this POST's body goes unencrypted");
 
-    final JsonNode logs = decryptedData("/api/Log/GetLogs");
+    final var logs = decryptedData("/api/Log/GetLogs");
     assertEquals(List.of(18866L), MAPPER.convertValue(logs.path("propertyLocationIDList"),
         MAPPER.getTypeFactory().constructCollectionType(List.class, Long.class)));
     assertTrue(logs.path("filter").isObject());

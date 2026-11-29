@@ -54,9 +54,9 @@ public class GateController {
     Instant lockedUntil = Instant.EPOCH;
   }
 
-  public GateController(CellGateHomeBridge bridge, CellGateConfig config) {
+  public GateController(final CellGateHomeBridge bridge, final CellGateConfig config) {
     this.bridge = bridge;
-    String configured = config.dashboardPasscode();
+    final var configured = config.dashboardPasscode();
     this.passcode =
         configured == null || configured.isBlank()
             ? null
@@ -65,21 +65,21 @@ public class GateController {
 
   @PostMapping(path = "/api/gates/{gateId}/open", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<Object> open(
-      @PathVariable String gateId,
-      @RequestHeader(name = "X-Passcode", required = false) String given,
-      HttpServletRequest request) {
+      @PathVariable final String gateId,
+      @RequestHeader(name = "X-Passcode", required = false) final String given,
+      final HttpServletRequest request) {
 
-    ResponseEntity<Object> refusal = authorize(given, request.getRemoteAddr());
+    final var refusal = authorize(given, request.getRemoteAddr());
     if (refusal != null) {
       return refusal;
     }
 
-    Optional<DashboardModel> model = bridge.model();
+    final Optional<DashboardModel> model = bridge.model();
     if (model.isEmpty()) {
       return notReady();
     }
 
-    OpenResult result = model.get().open(gateId);
+    final var result = model.get().open(gateId);
     return switch (result) {
       case OK -> {
         log.info("dashboard: opened gate {}", gateId);
@@ -94,15 +94,15 @@ public class GateController {
 
   @PostMapping(path = "/api/pictures", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<Object> takePictures(
-      @RequestHeader(name = "X-Passcode", required = false) String given,
-      HttpServletRequest request) {
+      @RequestHeader(name = "X-Passcode", required = false) final String given,
+      final HttpServletRequest request) {
 
-    ResponseEntity<Object> refusal = authorize(given, request.getRemoteAddr());
+    final var refusal = authorize(given, request.getRemoteAddr());
     if (refusal != null) {
       return refusal;
     }
 
-    Optional<DashboardModel> model = bridge.model();
+    final Optional<DashboardModel> model = bridge.model();
     if (model.isEmpty()) {
       return notReady();
     }
@@ -121,7 +121,7 @@ public class GateController {
    *
    * @return the response to send when the request is refused, or null when it may proceed
    */
-  private ResponseEntity<Object> authorize(String given, String who) {
+  private ResponseEntity<Object> authorize(final String given, final String who) {
     if (passcode == null) {
       return ResponseEntity.status(403)
           .body(
@@ -131,7 +131,7 @@ public class GateController {
                       + "cellgate.config.json."));
     }
 
-    Attempts record = attempts.computeIfAbsent(who, key -> new Attempts());
+    final var record = attempts.computeIfAbsent(who, key -> new Attempts());
     synchronized (record) {
       if (Instant.now().isBefore(record.lockedUntil)) {
         return ResponseEntity.status(429)

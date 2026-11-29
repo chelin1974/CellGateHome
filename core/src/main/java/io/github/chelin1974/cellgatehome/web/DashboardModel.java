@@ -31,7 +31,7 @@ public final class DashboardModel {
   private final CellGateClient client;
   private final List<Watchman> units;
 
-  public DashboardModel(List<Gate> gates, List<Watchman> units, CellGateClient client) {
+  public DashboardModel(final List<Gate> gates, final List<Watchman> units, final CellGateClient client) {
     this.gates = List.copyOf(gates);
     this.units = List.copyOf(units);
     this.client = client;
@@ -42,14 +42,14 @@ public final class DashboardModel {
   }
 
   /** The gates and their state, shaped for the page. */
-  public Map<String, Object> state(boolean switchingEnabled) {
+  public Map<String, Object> state(final boolean switchingEnabled) {
     final var list = new ArrayList<Object>();
     for (final var g : gates) {
       final var m = new LinkedHashMap<String, Object>();
       m.put("id", g.id());
       m.put("name", g.name());
       m.put("location", g.location());
-      final Boolean open = g.accessory().isOpen();
+      final var open = g.accessory().isOpen();
       m.put("state", !g.accessory().hasReading() ? "unknown" : open ? "open" : "closed");
       // Whether that came from the gate's sensor or from the trigger we sent, so the page can
       // say which instead of presenting an assumption as a reading.
@@ -64,7 +64,7 @@ public final class DashboardModel {
   }
 
   /** Opens a gate through its accessory. */
-  public OpenResult open(String gateId) {
+  public OpenResult open(final String gateId) {
     for (final var g : gates) {
       if (g.id().equals(gateId)) {
         try {
@@ -86,7 +86,7 @@ public final class DashboardModel {
   }
 
   /** The recent activity entries from CellGate, newest first. */
-  public List<LogEntry> activity(int count) {
+  public List<LogEntry> activity(final int count) {
     return client.activity(count);
   }
 
@@ -122,7 +122,7 @@ public final class DashboardModel {
   }
 
   /** The bytes of a stored image by attachment name, for the dashboard to serve. */
-  public Optional<byte[]> image(String attachment) {
+  public Optional<byte[]> image(final String attachment) {
     return client.image(attachment);
   }
 
@@ -131,7 +131,7 @@ public final class DashboardModel {
    * Homebridge's camera-ffmpeg can poll. With a {@code portId} it picks that camera, otherwise the
    * first one. This is the most recent still CellGate holds, not a fresh capture.
    */
-  public Optional<byte[]> latestSnapshot(Long portId) {
+  public Optional<byte[]> latestSnapshot(final Long portId) {
     final List<Map<String, Object>> cams = cameras();
     if (cams.isEmpty()) {
       return Optional.empty();
@@ -139,7 +139,7 @@ public final class DashboardModel {
     Map<String, Object> chosen = null;
     if (portId != null) {
       for (final var cam : cams) {
-        final Object id = cam.get("portId");
+        final var id = cam.get("portId");
         if (id instanceof Number n && n.longValue() == portId) {
           chosen = cam;
           break;
@@ -149,7 +149,7 @@ public final class DashboardModel {
     if (chosen == null) {
       chosen = cams.get(0);
     }
-    final Object attachment = chosen.get("attachment");
+    final var attachment = chosen.get("attachment");
     return attachment == null ? Optional.empty() : image(attachment.toString());
   }
 }

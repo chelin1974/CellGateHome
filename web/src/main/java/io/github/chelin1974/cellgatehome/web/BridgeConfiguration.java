@@ -26,10 +26,10 @@ public class BridgeConfiguration {
    * @throws IllegalStateException with the candidate paths named when there is no file, since a
    *     bridge with no configuration cannot start and guessing would be worse
    */
-  static Path locate(CellGateProperties properties) {
-    String configured = properties.getConfigFile();
+  static Path locate(final CellGateProperties properties) {
+    final var configured = properties.getConfigFile();
     if (configured != null && !configured.isBlank()) {
-      Path named = Path.of(configured.strip());
+      final Path named = Path.of(configured.strip());
       if (!Files.isReadable(named)) {
         throw new IllegalStateException(
             "cannot read the configuration file "
@@ -39,8 +39,8 @@ public class BridgeConfiguration {
       return named;
     }
 
-    for (String candidate : DEFAULT_LOCATIONS) {
-      Path path = Path.of(candidate);
+    for (final var candidate : DEFAULT_LOCATIONS) {
+      final Path path = Path.of(candidate);
       if (Files.isReadable(path)) {
         return path;
       }
@@ -56,17 +56,17 @@ public class BridgeConfiguration {
   }
 
   @Bean
-  CellGateConfig cellGateConfig(CellGateProperties properties) {
-    Path file = locate(properties);
-    CellGateConfig config = CellGateConfig.load(file, properties.getDataDirectory());
+  CellGateConfig cellGateConfig(final CellGateProperties properties) {
+    final Path file = locate(properties);
+    final var config = CellGateConfig.load(file, properties.getDataDirectory());
     log.info("configuration read from {}", file.toAbsolutePath());
     log.info("writing to {}", config.dataDirectory().toAbsolutePath());
     return config;
   }
 
   @Bean
-  CellGateHomeBridge cellGateHomeBridge(CellGateConfig config) {
-    CellGateHomeBridge bridge = new CellGateHomeBridge(config);
+  CellGateHomeBridge cellGateHomeBridge(final CellGateConfig config) {
+    final var bridge = new CellGateHomeBridge(config);
 
     // Only one of the two may bind the dashboard port. Spring is already listening on it by the
     // time the bridge starts - application.yml takes server.port from the same setting - so the

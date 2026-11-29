@@ -56,7 +56,7 @@ public final class GateActivityWatcher {
    * @param gatesByPort each gate's accessory, keyed by the ID of the port that opens it
    * @param assumeOpen how long a momentary opening counts as open
    */
-  public GateActivityWatcher(Map<Long, GateAccessory> gatesByPort, Duration assumeOpen) {
+  public GateActivityWatcher(final Map<Long, GateAccessory> gatesByPort, final Duration assumeOpen) {
     this.gatesByPort = Map.copyOf(gatesByPort);
     this.assumeOpen = assumeOpen;
   }
@@ -67,15 +67,15 @@ public final class GateActivityWatcher {
    * @return how many gates went from not assumed open to assumed open, so the caller can record
    *     the opening before it lapses
    */
-  public synchronized int onActivity(List<LogEntry> entries) {
+  public synchronized int onActivity(final List<LogEntry> entries) {
     if (entries == null) {
       return 0;
     }
     final var list = new ArrayList<LogEntry>(entries);
-    int opened = 0;
+    var opened = 0;
     // Oldest first, so a hold followed by its release ends released.
-    for (int i = list.size() - 1; i >= 0; i--) {
-      final LogEntry entry = list.get(i);
+    for (var i = list.size() - 1; i >= 0; i--) {
+      final var entry = list.get(i);
       if (entry.ID() != null && !seen.add(entry.ID())) {
         continue;
       }
@@ -87,18 +87,18 @@ public final class GateActivityWatcher {
     return opened;
   }
 
-  private boolean apply(LogEntry entry) {
+  private boolean apply(final LogEntry entry) {
     final GateAccessory gate = entry.modulePortId() == null ? null : gatesByPort.get(entry.modulePortId());
     if (gate == null || Boolean.FALSE.equals(entry.isSuccess())) {
       return false;
     }
     final Instant at = loggedAt(entry);
-    final String description = entry.description();
+    final var description = entry.description();
     if (at == null || description == null || description.isBlank()) {
       return false;
     }
-    final String d = description.toLowerCase(Locale.ROOT);
-    final Matcher hold = HOLD.matcher(d);
+    final var d = description.toLowerCase(Locale.ROOT);
+    final var hold = HOLD.matcher(d);
     if (hold.find()) {
       log.debug("activity log: gate held open at {} for {} hours", at, hold.group(1));
       return gate.assumeOpen(at, at.plus(Duration.ofHours(Long.parseLong(hold.group(1)))));
@@ -113,8 +113,8 @@ public final class GateActivityWatcher {
   }
 
   /** {@code CreatedOn} is UTC without a zone ({@code ConvertedCreatedOn} is local time). */
-  static Instant loggedAt(LogEntry entry) {
-    final String created = entry.createdOn();
+  static Instant loggedAt(final LogEntry entry) {
+    final var created = entry.createdOn();
     if (created == null || created.isBlank()) {
       return null;
     }

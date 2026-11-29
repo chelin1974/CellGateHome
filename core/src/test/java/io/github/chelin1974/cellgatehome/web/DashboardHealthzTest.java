@@ -46,8 +46,8 @@ class DashboardHealthzTest {
     }
   }
 
-  private int statusOf(String path) throws IOException {
-    HttpURLConnection connection =
+  private int statusOf(final String path) throws IOException {
+    final var connection =
         (HttpURLConnection) URI.create("http://127.0.0.1:" + port + path).toURL().openConnection();
     connection.setRequestMethod("GET");
     connection.setConnectTimeout(5_000);
@@ -59,13 +59,13 @@ class DashboardHealthzTest {
     }
   }
 
-  private String bodyOf(String path) throws IOException {
-    HttpURLConnection connection =
+  private String bodyOf(final String path) throws IOException {
+    final var connection =
         (HttpURLConnection) URI.create("http://127.0.0.1:" + port + path).toURL().openConnection();
     connection.setConnectTimeout(5_000);
     connection.setReadTimeout(5_000);
     try {
-      var stream =
+      final var stream =
           connection.getResponseCode() >= 400
               ? connection.getErrorStream()
               : connection.getInputStream();
@@ -89,7 +89,7 @@ class DashboardHealthzTest {
 
     assertEquals(503, statusOf("/healthz"));
 
-    String body = bodyOf("/healthz");
+    final var body = bodyOf("/healthz");
     assertTrue(body.contains("\"discoverable\":false"), body);
     assertTrue(body.contains("JmDNS gave up"), body);
   }
@@ -115,9 +115,9 @@ class DashboardHealthzTest {
   @Test
   @DisplayName("the default constructor reports healthy, for callers that supply no source")
   void defaultConstructorIsHealthy() throws IOException {
-    try (DashboardServer plain = new DashboardServer(0, EMPTY_MODEL, null)) {
+    try (var plain = new DashboardServer(0, EMPTY_MODEL, null)) {
       plain.start();
-      HttpURLConnection connection =
+      final var connection =
           (HttpURLConnection)
               URI.create("http://127.0.0.1:" + plain.port() + "/healthz").toURL().openConnection();
       try {

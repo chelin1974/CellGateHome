@@ -23,9 +23,9 @@ class DataDirectoryTest {
 
   @TempDir Path home;
 
-  private CellGateConfig configWith(String extra) throws IOException {
-    Path directory = Files.createDirectories(home.resolve("checkout"));
-    Path file = directory.resolve("cellgate.config.json");
+  private CellGateConfig configWith(final String extra) throws IOException {
+    final Path directory = Files.createDirectories(home.resolve("checkout"));
+    final var file = directory.resolve("cellgate.config.json");
     Files.writeString(
         file,
         "{\"email\":\"a@b.com\",\"password\":\"x\"" + (extra.isEmpty() ? "" : "," + extra) + "}");
@@ -35,7 +35,7 @@ class DataDirectoryTest {
   @Test
   @DisplayName("with no dataDirectory, everything sits beside the config file")
   void defaultsToTheConfigDirectory() throws IOException {
-    CellGateConfig config = configWith("");
+    final var config = configWith("");
 
     assertEquals(home.resolve("checkout"), config.dataDirectory());
     assertEquals(home.resolve("checkout/cellgate-home.state.json"), config.storagePath());
@@ -45,7 +45,7 @@ class DataDirectoryTest {
   @Test
   @DisplayName("a relative dataDirectory is resolved against the config file")
   void relativeDataDirectory() throws IOException {
-    CellGateConfig config = configWith("\"dataDirectory\":\"data\"");
+    final var config = configWith("\"dataDirectory\":\"data\"");
 
     assertEquals(home.resolve("checkout/data"), config.dataDirectory());
     assertEquals(home.resolve("checkout/data/cellgate-home.state.json"), config.storagePath());
@@ -54,7 +54,7 @@ class DataDirectoryTest {
   @Test
   @DisplayName("an absolute dataDirectory is taken as given")
   void absoluteDataDirectory() throws IOException {
-    CellGateConfig config = configWith("\"dataDirectory\":\"/data\"");
+    final var config = configWith("\"dataDirectory\":\"/data\"");
 
     assertEquals(Path.of("/data"), config.dataDirectory());
     assertEquals(Path.of("/data/cellgate-home.state.json"), config.storagePath());
@@ -67,7 +67,7 @@ class DataDirectoryTest {
   @Test
   @DisplayName("storagePath moves only the state file, not the rest")
   void storagePathNoLongerMovesEverything() throws IOException {
-    CellGateConfig config =
+    final var config =
         configWith("\"dataDirectory\":\"/data\",\"storagePath\":\"/elsewhere/state.json\"");
 
     assertEquals(Path.of("/elsewhere/state.json"), config.storagePath());
@@ -77,7 +77,7 @@ class DataDirectoryTest {
   @Test
   @DisplayName("a relative storagePath stays inside the data directory")
   void relativeStoragePathStaysInside() throws IOException {
-    CellGateConfig config =
+    final var config =
         configWith("\"dataDirectory\":\"data\",\"storagePath\":\"state.json\"");
 
     assertEquals(home.resolve("checkout/data/state.json"), config.storagePath());

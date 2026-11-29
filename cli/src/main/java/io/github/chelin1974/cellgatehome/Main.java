@@ -21,8 +21,8 @@ public final class Main {
 
   private Main() {}
 
-  public static void main(String[] args) {
-    Map<String, String> options = parseArgs(args);
+  public static void main(final String[] args) {
+    final var options = parseArgs(args);
     if (options.containsKey("help") || options.containsKey("h")) {
       System.out.println("""
           usage: java -jar cellgate-home.jar [options]
@@ -34,9 +34,9 @@ public final class Main {
       return;
     }
 
-    Path configPath = Path.of(options.getOrDefault("config", "cellgate.config.json"));
+    final Path configPath = Path.of(options.getOrDefault("config", "cellgate.config.json"));
     try {
-      CellGateConfig config = CellGateConfig.load(configPath);
+      final var config = CellGateConfig.load(configPath);
       if (options.containsKey("list")) {
         System.exit(list(config));
       }
@@ -50,30 +50,30 @@ public final class Main {
     }
   }
 
-  private static int list(CellGateConfig config) {
-    CellGateHomeBridge bridge = new CellGateHomeBridge(config);
-    List<Watchman> units = bridge.listDevices();
+  private static int list(final CellGateConfig config) {
+    final var bridge = new CellGateHomeBridge(config);
+    final List<Watchman> units = bridge.listDevices();
     if (units.isEmpty()) {
       System.out.println("No units on this CellGate account.");
       return 0;
     }
-    for (Watchman unit : units) {
+    for (final var unit : units) {
       System.out.printf("%s (%s) %s, serial %s%s%n",
           unit.location(), unit.modelName(), unit.hardwareModel(), unit.serial(),
           unit.online() ? "" : " [offline]");
-      for (Watchman.Port port : unit.ports()) {
-        String role = port.isGate() ? "GATE (openable)"
+      for (final var port : unit.ports()) {
+        final String role = port.isGate() ? "GATE (openable)"
             : port.isCamera() ? "camera (take picture)"
             : port.isSensor() ? "status sensor" : port.entryType();
-        String status = port.statusText() == null ? "" : " — " + port.statusText();
+        final String status = port.statusText() == null ? "" : " — " + port.statusText();
         System.out.printf("  port %-3s %-22s %s%s%n", port.number(), port.name(), role, status);
       }
     }
     return 0;
   }
 
-  private static void run(CellGateConfig config) throws Exception {
-    CellGateHomeBridge bridge = new CellGateHomeBridge(config);
+  private static void run(final CellGateConfig config) throws Exception {
+    final var bridge = new CellGateHomeBridge(config);
     Runtime.getRuntime().addShutdownHook(new Thread(bridge::close, "cellgate-home-shutdown"));
 
     // If the mDNS responder dies the bridge is invisible to Apple Home, and JmDNS does not
@@ -92,12 +92,12 @@ public final class Main {
   }
 
   /** Parses {@code --key value} and bare {@code --flag} options. */
-  static Map<String, String> parseArgs(String[] args) {
-    Map<String, String> options = new LinkedHashMap<>();
-    for (int i = 0; i < args.length; i++) {
-      String arg = args[i];
+  static Map<String, String> parseArgs(final String[] args) {
+    final var options = new LinkedHashMap<String, String>();
+    for (var i = 0; i < args.length; i++) {
+      final var arg = args[i];
       if (arg.startsWith("--") || arg.startsWith("-")) {
-        String key = arg.replaceFirst("^-+", "");
+        final var key = arg.replaceFirst("^-+", "");
         if (i + 1 < args.length && !args[i + 1].startsWith("-")) {
           options.put(key, args[++i]);
         } else {

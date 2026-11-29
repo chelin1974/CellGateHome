@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class CellGateCryptoTest {
 
   /** Decrypts what {@link CellGateCrypto} produced, to prove the chunk-and-"check" scheme. */
-  private static String decrypt(String blob, PrivateKey key) throws Exception {
+  private static String decrypt(final String blob, final PrivateKey key) throws Exception {
     final var out = new StringBuilder();
     final var cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding");
     for (final var piece : blob.split("check")) {
@@ -35,11 +35,11 @@ class CellGateCryptoTest {
   void roundTrip() throws Exception {
     final var gen = KeyPairGenerator.getInstance("RSA");
     gen.initialize(1024);
-    final KeyPair pair = gen.generateKeyPair();
+    final var pair = gen.generateKeyPair();
     final var crypto = new CellGateCrypto(pair.getPublic());
 
     final var text = "x".repeat(200); // spans three chunks
-    final String blob = crypto.encrypt(text);
+    final var blob = crypto.encrypt(text);
     final var pieces = new ArrayList<String>(List.of(blob.split("check")));
     assertEquals(3, pieces.size(), "200 chars at 86 per chunk is three pieces");
     assertEquals(text, decrypt(blob, pair.getPrivate()));

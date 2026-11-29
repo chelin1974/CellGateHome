@@ -30,7 +30,7 @@ class GateAccessoryTest {
     scheduler.shutdownNow();
   }
 
-  private GateAccessory gate(Duration assumeOpen) {
+  private GateAccessory gate(final Duration assumeOpen) {
     return new GateAccessory(1, "Front gate", "serial", "1.0.0", () -> {}, scheduler, assumeOpen);
   }
 
@@ -39,7 +39,7 @@ class GateAccessoryTest {
   @Test
   @DisplayName("a gate that has never been opened or read is unknown")
   void unknownBeforeAnythingHappens() {
-    GateAccessory g = gate(Duration.ofMinutes(1));
+    final var g = gate(Duration.ofMinutes(1));
     assertFalse(g.hasReading());
     assertNull(g.isOpen());
     assertFalse(g.isAssumed());
@@ -48,7 +48,7 @@ class GateAccessoryTest {
   @Test
   @DisplayName("opening it reports open, and says the state was assumed")
   void opensOptimistically() {
-    GateAccessory g = gate(Duration.ofMinutes(1));
+    final var g = gate(Duration.ofMinutes(1));
     g.open();
     assertTrue(g.hasReading());
     assertEquals(Boolean.TRUE, g.isOpen());
@@ -59,7 +59,7 @@ class GateAccessoryTest {
   @Test
   @DisplayName("HomeKit reads open after the brief \"opening\" window, not closed")
   void homeKitStaysOpen() throws Exception {
-    GateAccessory g = gate(Duration.ofMinutes(1));
+    final var g = gate(Duration.ofMinutes(1));
     g.open();
     assertEquals(CurrentDoorStateEnum.OPEN, afterOptimisticWindow(g));
   }
@@ -67,7 +67,7 @@ class GateAccessoryTest {
   @Test
   @DisplayName("the assumption lapses, and the gate goes back to unknown rather than closed")
   void assumptionLapses() throws Exception {
-    GateAccessory g = gate(Duration.ofMillis(150));
+    final var g = gate(Duration.ofMillis(150));
     g.open();
     assertEquals(Boolean.TRUE, g.isOpen());
     Thread.sleep(250);
@@ -79,7 +79,7 @@ class GateAccessoryTest {
   @Test
   @DisplayName("with the assumption turned off, opening reports nothing")
   void canBeTurnedOff() {
-    GateAccessory g = gate(Duration.ZERO);
+    final var g = gate(Duration.ZERO);
     g.open();
     assertFalse(g.hasReading());
     assertNull(g.isOpen());
@@ -90,7 +90,7 @@ class GateAccessoryTest {
   @Test
   @DisplayName("a failed trigger assumes nothing")
   void failedTriggerAssumesNothing() {
-    GateAccessory g = new GateAccessory(1, "Front gate", "serial", "1.0.0",
+    final var g = new GateAccessory(1, "Front gate", "serial", "1.0.0",
         () -> {
           throw new IllegalStateException("CellGate said no");
         },
@@ -105,7 +105,7 @@ class GateAccessoryTest {
   @Test
   @DisplayName("a real reading wins over the assumption, even when it says closed")
   void measuredReadingWins() {
-    GateAccessory g = gate(Duration.ofMinutes(1));
+    final var g = gate(Duration.ofMinutes(1));
     g.open();
     assertTrue(g.isAssumed());
 
@@ -118,15 +118,15 @@ class GateAccessoryTest {
   @Test
   @DisplayName("a measured open is not flagged as assumed")
   void measuredOpenIsNotAssumed() {
-    GateAccessory g = gate(Duration.ofMinutes(1));
+    final var g = gate(Duration.ofMinutes(1));
     g.updateOpen(Boolean.TRUE);
     assertEquals(Boolean.TRUE, g.isOpen());
     assertFalse(g.isAssumed());
   }
 
   /** HomeKit shows OPENING for a few seconds first; this waits that out. */
-  private static CurrentDoorStateEnum afterOptimisticWindow(GateAccessory g) throws Exception {
-    CurrentDoorStateEnum state = g.getCurrentDoorState().get();
+  private static CurrentDoorStateEnum afterOptimisticWindow(final GateAccessory g) throws Exception {
+    final var state = g.getCurrentDoorState().get();
     if (state != CurrentDoorStateEnum.OPENING) {
       return state;
     }

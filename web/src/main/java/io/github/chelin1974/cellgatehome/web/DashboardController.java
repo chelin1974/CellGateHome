@@ -41,7 +41,7 @@ public class DashboardController {
   private final CellGateHomeBridge bridge;
   private final CellGateConfig config;
 
-  public DashboardController(CellGateHomeBridge bridge, CellGateConfig config) {
+  public DashboardController(final CellGateHomeBridge bridge, final CellGateConfig config) {
     this.bridge = bridge;
     this.config = config;
   }
@@ -53,7 +53,7 @@ public class DashboardController {
 
   @GetMapping(path = {"/", "/index.html"}, produces = MediaType.TEXT_HTML_VALUE)
   public ResponseEntity<byte[]> page() throws IOException {
-    try (InputStream in = DashboardController.class.getResourceAsStream("/dashboard/index.html")) {
+    try (var in = DashboardController.class.getResourceAsStream("/dashboard/index.html")) {
       if (in == null) {
         return ResponseEntity.internalServerError()
             .contentType(MediaType.APPLICATION_JSON)
@@ -70,7 +70,7 @@ public class DashboardController {
 
   @GetMapping(path = "/api/state", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<Object> state() {
-    Optional<DashboardModel> model = bridge.model();
+    final Optional<DashboardModel> model = bridge.model();
     if (model.isEmpty()) {
       return notReady();
     }
@@ -79,7 +79,7 @@ public class DashboardController {
 
   @GetMapping(path = "/api/activity", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<Object> activity() {
-    Optional<DashboardModel> model = bridge.model();
+    final Optional<DashboardModel> model = bridge.model();
     if (model.isEmpty()) {
       return notReady();
     }
@@ -88,7 +88,7 @@ public class DashboardController {
 
   @GetMapping(path = "/api/cameras", produces = MediaType.APPLICATION_JSON_VALUE)
   public ResponseEntity<Object> cameras() {
-    Optional<DashboardModel> model = bridge.model();
+    final Optional<DashboardModel> model = bridge.model();
     if (model.isEmpty()) {
       return notReady();
     }
@@ -102,7 +102,7 @@ public class DashboardController {
     if (name == null || name.isBlank()) {
       return ResponseEntity.badRequest().body(Map.of("error", "Pass ?name=<attachment>."));
     }
-    Optional<DashboardModel> model = bridge.model();
+    final Optional<DashboardModel> model = bridge.model();
     if (model.isEmpty()) {
       return notReady();
     }
@@ -119,12 +119,12 @@ public class DashboardController {
    */
   @GetMapping(path = "/snapshot.jpg")
   public ResponseEntity<Object> snapshot(
-      @RequestParam(name = "port", required = false) String port) {
-    Optional<DashboardModel> model = bridge.model();
+      @RequestParam(name = "port", required = false) final String port) {
+    final Optional<DashboardModel> model = bridge.model();
     if (model.isEmpty()) {
       return notReady();
     }
-    Long portId = parsePort(port);
+    final Long portId = parsePort(port);
     return jpeg(
         () -> model.get().latestSnapshot(portId),
         "No snapshot available yet.",
@@ -132,7 +132,7 @@ public class DashboardController {
   }
 
   /** An unreadable port falls through to the first camera, as the bridge's own server did. */
-  private static Long parsePort(String port) {
+  private static Long parsePort(final String port) {
     if (port == null || port.isBlank()) {
       return null;
     }
@@ -154,7 +154,7 @@ public class DashboardController {
   }
 
   private static ResponseEntity<Object> jpeg(
-      Images images, String missingMessage, CacheControl caching) {
+      final Images images, final String missingMessage, final CacheControl caching) {
     Optional<byte[]> bytes;
     try {
       bytes = images.get();
@@ -170,7 +170,7 @@ public class DashboardController {
         .body(bytes.get());
   }
 
-  private static ResponseEntity<Object> fromCellGate(Body body) {
+  private static ResponseEntity<Object> fromCellGate(final Body body) {
     try {
       return ResponseEntity.ok(body.get());
     } catch (RuntimeException e) {
@@ -179,7 +179,7 @@ public class DashboardController {
   }
 
   /** CellGate's cloud failing is a 502: it is upstream, not us. */
-  private static ResponseEntity<Object> cellGateDidNotAnswer(RuntimeException e) {
+  private static ResponseEntity<Object> cellGateDidNotAnswer(final RuntimeException e) {
     return ResponseEntity.status(502)
         .body(Map.of("error", "CellGate didn't answer: " + e.getMessage()));
   }

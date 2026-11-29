@@ -49,8 +49,8 @@ class GateActivityWatcherTest {
   }
 
   /** Prepends an entry, so the page stays newest first like the real log. */
-  private void logged(Duration ago, long portId, String description) {
-    final ObjectNode e = MAPPER.createObjectNode();
+  private void logged(final Duration ago, final long portId, final String description) {
+    final var e = MAPPER.createObjectNode();
     e.put("ID", nextId++);
     e.put("ModulePortId", portId);
     e.put("Description", description);

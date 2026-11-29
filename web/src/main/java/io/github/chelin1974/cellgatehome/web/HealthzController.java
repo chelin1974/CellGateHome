@@ -27,7 +27,7 @@ public class HealthzController {
 
   private final CellGateHomeBridge bridge;
 
-  public HealthzController(CellGateHomeBridge bridge) {
+  public HealthzController(final CellGateHomeBridge bridge) {
     this.bridge = bridge;
   }
 
