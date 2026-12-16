@@ -25,8 +25,8 @@ import org.junit.jupiter.api.Test;
 
 class ConfigAndMetricsTest {
 
-  private static CellGateConfig config(String json) throws Exception {
-    Path file = Files.createTempDirectory("cg").resolve("cellgate.config.json");
+  private static CellGateConfig config(final String json) throws Exception {
+    final var file = Files.createTempDirectory("cg").resolve("cellgate.config.json");
     Files.writeString(file, json);
     return CellGateConfig.load(file);
   }
@@ -72,7 +72,7 @@ class ConfigAndMetricsTest {
   @Test
   @DisplayName("an absolute storagePath is taken as given")
   void absoluteStoragePath() throws Exception {
-    CellGateConfig c =
+    final CellGateConfig c =
         config(
             "{\"email\":\"a@b.com\",\"password\":\"x\","
                 + "\"storagePath\":\"/data/cellgate-home.state.json\"}");
@@ -88,12 +88,12 @@ class ConfigAndMetricsTest {
   @Test
   @DisplayName("a relative storagePath is resolved against the config file's directory")
   void relativeStoragePathResolvesAgainstTheConfigDirectory() throws Exception {
-    Path directory = Files.createTempDirectory("cg");
-    Path file = directory.resolve("cellgate.config.json");
+    final Path directory = Files.createTempDirectory("cg");
+    final var file = directory.resolve("cellgate.config.json");
     Files.writeString(
         file, "{\"email\":\"a@b.com\",\"password\":\"x\",\"storagePath\":\"data/state.json\"}");
 
-    CellGateConfig c = CellGateConfig.load(file);
+    final var c = CellGateConfig.load(file);
 
     assertEquals(directory.resolve("data/state.json"), c.storagePath());
   }
@@ -101,11 +101,11 @@ class ConfigAndMetricsTest {
   @Test
   @DisplayName("with no storagePath the state file sits beside the config file")
   void defaultStoragePath() throws Exception {
-    Path directory = Files.createTempDirectory("cg");
-    Path file = directory.resolve("cellgate.config.json");
+    final Path directory = Files.createTempDirectory("cg");
+    final var file = directory.resolve("cellgate.config.json");
     Files.writeString(file, "{\"email\":\"a@b.com\",\"password\":\"x\"}");
 
-    CellGateConfig c = CellGateConfig.load(file);
+    final var c = CellGateConfig.load(file);
 
     assertEquals(directory.resolve("cellgate-home.state.json"), c.storagePath());
   }
@@ -115,7 +115,7 @@ class ConfigAndMetricsTest {
   void config() throws Exception {
     assertThrows(ConfigException.class, () -> config("{}"));
     assertThrows(ConfigException.class, () -> config("{\"email\":\"a@b.com\"}"));
-    CellGateConfig c = config("{\"email\":\"a@b.com\",\"password\":\"x\",\"prometheusUrl\":\"http://localhost:9090/\"}");
+    final CellGateConfig c = config("{\"email\":\"a@b.com\",\"password\":\"x\",\"prometheusUrl\":\"http://localhost:9090/\"}");
     assertEquals("http://localhost:9090/api/v1/otlp/v1/metrics", c.otlpEndpoint().toString());
     assertEquals(Duration.ofSeconds(60), c.metricsInterval());
     assertNull(config("{\"email\":\"a@b.com\",\"password\":\"x\"}").otlpEndpoint());
@@ -127,34 +127,34 @@ class ConfigAndMetricsTest {
   @Test
   @DisplayName("metrics send 1 for an open gate, 0 for closed, and nothing for an unknown gate")
   void metrics() {
-    ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     try {
-      GateAccessory open = gate("Front", scheduler);
+      final GateAccessory open = gate("Front", scheduler);
       open.updateOpen(true);
-      GateAccessory closed = gate("Side", scheduler);
+      final GateAccessory closed = gate("Side", scheduler);
       closed.updateOpen(false);
-      GateAccessory unknown = gate("Back", scheduler); // never updated
+      final GateAccessory unknown = gate("Back", scheduler); // never updated
 
-      DashboardModel model = new DashboardModel(List.of(
+      final var model = new DashboardModel(List.of(
           new Gate("g1", "Front", "Home", open),
           new Gate("g2", "Side", "Home", closed),
           new Gate("g3", "Back", "Home", unknown)), List.of(), null);
 
-      List<Point> points = CellGateMetrics.collect(model);
+      final var points = CellGateMetrics.collect(model);
       assertEquals(2, points.size(), "the unknown gate is left out");
-      Map<String, Double> byGate = new java.util.HashMap<>();
+      final var byGate = new java.util.HashMap<String, Double>();
       points.forEach(p -> byGate.put(p.attributes().get("gate"), p.value()));
       assertEquals(1.0, byGate.get("Front"));
       assertEquals(0.0, byGate.get("Side"));
       assertEquals("cellgate.gate.open", points.get(0).name());
 
       @SuppressWarnings("unchecked")
-      Map<String, Object> req = CellGateMetrics.request(points, 1700000000000000000L, Map.of("service.name", "cellgate-home"), "1.0.0");
-      var rm = ((List<Map<String, Object>>) req.get("resourceMetrics")).get(0);
-      var scope = ((List<Map<String, Object>>) rm.get("scopeMetrics")).get(0);
-      var metrics = (List<Map<String, Object>>) scope.get("metrics");
+      final var req = CellGateMetrics.request(points, 1700000000000000000L, Map.of("service.name", "cellgate-home"), "1.0.0");
+      final var rm = ((List<Map<String, Object>>) req.get("resourceMetrics")).get(0);
+      final var scope = ((List<Map<String, Object>>) rm.get("scopeMetrics")).get(0);
+      final var metrics = (List<Map<String, Object>>) scope.get("metrics");
       assertEquals(1, metrics.size(), "both points share one gauge metric");
-      var dps = (List<Object>) ((Map<String, Object>) metrics.get(0).get("gauge")).get("dataPoints");
+      final var dps = (List<Object>) ((Map<String, Object>) metrics.get(0).get("gauge")).get("dataPoints");
       assertEquals(2, dps.size());
     } finally {
       scheduler.shutdownNow();
@@ -172,7 +172,7 @@ class ConfigAndMetricsTest {
     assertNull(DashboardServer.paramValue("x=1", "name"));
   }
 
-  private static GateAccessory gate(String name, ScheduledExecutorService scheduler) {
+  private static GateAccessory gate(final String name, final ScheduledExecutorService scheduler) {
     return new GateAccessory(2, name, "serial", "WTM-EVO", () -> {}, scheduler);
   }
 
@@ -184,19 +184,20 @@ class ConfigAndMetricsTest {
   @Test
   @DisplayName("opening a gate with no sensor exports a point, so the opening reaches Prometheus")
   void assumedOpenIsExported() {
-    ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+    final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     try {
-      GateAccessory sensorless = new GateAccessory(
-          2, "Front", "serial", "WTM-EVO", () -> {}, scheduler, java.time.Duration.ofMinutes(1));
+      final var sensorless = new GateAccessory(
+          2, "Front", "serial", "WTM-EVO", () -> {
+          }, scheduler, java.time.Duration.ofMinutes(1));
 
-      DashboardModel model =
+      final var model =
           new DashboardModel(List.of(new Gate("g1", "Front", "Home", sensorless)), List.of(), null);
 
       assertEquals(0, CellGateMetrics.collect(model).size(), "nothing known yet, nothing sent");
 
       sensorless.open();
 
-      List<Point> points = CellGateMetrics.collect(model);
+      final var points = CellGateMetrics.collect(model);
       assertEquals(1, points.size(), "the opening is exported");
       assertEquals(1.0, points.get(0).value());
       assertEquals("Front", points.get(0).attributes().get("gate"));

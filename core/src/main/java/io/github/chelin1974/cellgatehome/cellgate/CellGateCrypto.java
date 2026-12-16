@@ -34,7 +34,7 @@ public final class CellGateCrypto {
 
   private final PublicKey key;
 
-  public CellGateCrypto(PublicKey key) {
+  public CellGateCrypto(final PublicKey key) {
     this.key = key;
   }
 
@@ -42,7 +42,7 @@ public final class CellGateCrypto {
     return new CellGateCrypto(publicKey(PORTAL_PUBLIC_KEY));
   }
 
-  public static PublicKey publicKey(String base64Der) {
+  public static PublicKey publicKey(final String base64Der) {
     try {
       return KeyFactory.getInstance("RSA")
           .generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(base64Der)));
@@ -52,12 +52,12 @@ public final class CellGateCrypto {
   }
 
   /** Encrypts text the way the portal does. Empty text encrypts to an empty string. */
-  public String encrypt(String text) {
+  public String encrypt(final String text) {
     final var out = new StringBuilder();
     try {
       final var cipher = Cipher.getInstance("RSA/ECB/PKCS1Padding");
-      for (int i = 0; i < text.length(); i += CHUNK) {
-        final String piece = text.substring(i, Math.min(text.length(), i + CHUNK));
+      for (var i = 0; i < text.length(); i += CHUNK) {
+        final var piece = text.substring(i, Math.min(text.length(), i + CHUNK));
         cipher.init(Cipher.ENCRYPT_MODE, key);
         out.append(Base64.getEncoder().encodeToString(cipher.doFinal(piece.getBytes(StandardCharsets.UTF_8))));
         out.append("check");

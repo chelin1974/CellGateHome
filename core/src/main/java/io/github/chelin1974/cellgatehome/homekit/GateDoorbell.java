@@ -38,8 +38,8 @@ public final class GateDoorbell implements DoorbellAccessory, AccessoryWithName 
   /** Null except briefly after a ring, as an IP doorbell requires. */
   private final AtomicReference<ProgrammableSwitchEnum> pending = new AtomicReference<>();
 
-  public GateDoorbell(int id, String name, String serial, String firmware,
-      ScheduledExecutorService scheduler) {
+  public GateDoorbell(final int id, final String name, final String serial, final String firmware,
+      final ScheduledExecutorService scheduler) {
     this.id = id;
     this.name = name;
     this.serial = serial;
@@ -51,7 +51,7 @@ public final class GateDoorbell implements DoorbellAccessory, AccessoryWithName 
   public void ring() {
     log.info("ringing doorbell \"{}\"", name);
     pending.set(ProgrammableSwitchEnum.SINGLE_PRESS);
-    HomekitCharacteristicChangeCallback cb = onEvent.get();
+    final var cb = onEvent.get();
     if (cb != null) {
       cb.changed();
     }
@@ -65,7 +65,7 @@ public final class GateDoorbell implements DoorbellAccessory, AccessoryWithName 
   }
 
   @Override
-  public void subscribeSwitchEvent(HomekitCharacteristicChangeCallback callback) {
+  public void subscribeSwitchEvent(final HomekitCharacteristicChangeCallback callback) {
     onEvent.set(callback);
   }
 

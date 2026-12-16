@@ -37,13 +37,13 @@ public class BridgeLifecycle {
   private final ScheduledExecutorService retries =
       Executors.newSingleThreadScheduledExecutor(
           runnable -> {
-            Thread thread = new Thread(runnable, "cellgate-bridge-start");
+            final Thread thread = new Thread(runnable, "cellgate-bridge-start");
             thread.setDaemon(true);
             return thread;
           });
 
   public BridgeLifecycle(
-      CellGateHomeBridge bridge, BridgeStatus status, ApplicationEventPublisher events) {
+      final CellGateHomeBridge bridge, final BridgeStatus status, final ApplicationEventPublisher events) {
     this.bridge = bridge;
     this.status = status;
     this.events = events;
@@ -83,7 +83,7 @@ public class BridgeLifecycle {
       status.running();
       log.info("bridge started");
     } catch (Exception e) {
-      String reason = io.github.chelin1974.cellgatehome.Failures.describe(e);
+      final var reason = io.github.chelin1974.cellgatehome.Failures.describe(e);
       status.recoverable(reason);
       log.warn("could not start the bridge, retrying in {}s: {}", RETRY_SECONDS, reason);
       retries.schedule(this::attemptStart, RETRY_SECONDS, TimeUnit.SECONDS);

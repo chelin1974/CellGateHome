@@ -74,7 +74,7 @@ public final class DashboardServer implements AutoCloseable {
   private final Supplier<String> advertisementFailure;
 
   /** @param passcode null or blank for a view-only page. */
-  public DashboardServer(int port, DashboardModel model, String passcode) throws IOException {
+  public DashboardServer(final int port, final DashboardModel model, final String passcode) throws IOException {
     this(port, model, passcode, () -> null);
   }
 
@@ -84,7 +84,7 @@ public final class DashboardServer implements AutoCloseable {
    *     it can; drives {@code /healthz}
    */
   public DashboardServer(
-      int port, DashboardModel model, String passcode, Supplier<String> advertisementFailure)
+      final int port, final DashboardModel model, final String passcode, final Supplier<String> advertisementFailure)
       throws IOException {
     this.advertisementFailure =
         advertisementFailure == null ? () -> null : advertisementFailure;
@@ -92,7 +92,7 @@ public final class DashboardServer implements AutoCloseable {
     this.passcode = passcode == null || passcode.isBlank() ? null : passcode.getBytes(StandardCharsets.UTF_8);
     this.server = HttpServer.create(new InetSocketAddress(port), 0);
     this.executor = Executors.newFixedThreadPool(4, r -> {
-      Thread t = new Thread(r, "cellgate-home-web");
+      final var t = new Thread(r, "cellgate-home-web");
       t.setDaemon(true);
       return t;
     });
@@ -112,11 +112,11 @@ public final class DashboardServer implements AutoCloseable {
     return passcode != null;
   }
 
-  private void handle(HttpExchange exchange) throws IOException {
+  private void handle(final HttpExchange exchange) throws IOException {
     try (exchange) {
-      InetAddress remote = exchange.getRemoteAddress().getAddress();
-      String path = exchange.getRequestURI().getPath();
-      String method = exchange.getRequestMethod();
+      final var remote = exchange.getRemoteAddress().getAddress();
+      final var path = exchange.getRequestURI().getPath();
+      final var method = exchange.getRequestMethod();
 
       // Answered before the home-network check, deliberately. This is a supervisor's
       // liveness endpoint, and a probe that got a 403 would fail forever and restart the
@@ -149,7 +149,7 @@ public final class DashboardServer implements AutoCloseable {
       } else if (method.equals("POST") && path.equals("/api/pictures")) {
         takePicture(exchange, remote);
       } else {
-        Matcher open = OPEN.matcher(path);
+        final var open = OPEN.matcher(path);
         if (open.matches() && method.equals("POST")) {
           open(exchange, open.group(1), remote);
         } else {
@@ -161,24 +161,24 @@ public final class DashboardServer implements AutoCloseable {
     }
   }
 
-  private void page(HttpExchange exchange) throws IOException {
-    try (InputStream in = getClass().getResourceAsStream("/dashboard/index.html")) {
+  private void page(final HttpExchange exchange) throws IOException {
+    try (var in = getClass().getResourceAsStream("/dashboard/index.html")) {
       if (in == null) {
         send(exchange, 500, Map.of("error", "The dashboard page is missing from the jar."));
         return;
       }
-      byte[] bytes = in.readAllBytes();
+      final var bytes = in.readAllBytes();
       exchange.getResponseHeaders().set("Content-Type", "text/html; charset=utf-8");
       exchange.getResponseHeaders().set("Cache-Control", "no-store");
       exchange.sendResponseHeaders(200, bytes.length);
-      try (OutputStream out = exchange.getResponseBody()) {
+      try (var out = exchange.getResponseBody()) {
         out.write(bytes);
       }
     }
   }
 
   /** Runs a CellGate-backed read and sends it as JSON, or an error if CellGate is unreachable. */
-  private void proxy(HttpExchange exchange, java.util.function.Supplier<Object> body) throws IOException {
+  private void proxy(final HttpExchange exchange, final java.util.function.Supplier<Object> body) throws IOException {
     try {
       send(exchange, 200, body.get());
     } catch (RuntimeException e) {
@@ -186,9 +186,9 @@ public final class DashboardServer implements AutoCloseable {
     }
   }
 
-  private void image(HttpExchange exchange) throws IOException {
-    String query = exchange.getRequestURI().getRawQuery();
-    String name = query == null ? null : paramValue(query, "name");
+  private void image(final HttpExchange exchange) throws IOException {
+    final var query = exchange.getRequestURI().getRawQuery();
+    final String name = query == null ? null : paramValue(query, "name");
     if (name == null || name.isBlank()) {
       send(exchange, 400, Map.of("error", "Pass ?name=<attachment>."));
       return;
@@ -207,16 +207,16 @@ public final class DashboardServer implements AutoCloseable {
     exchange.getResponseHeaders().set("Content-Type", "image/jpeg");
     exchange.getResponseHeaders().set("Cache-Control", "max-age=86400");
     exchange.sendResponseHeaders(200, bytes.get().length);
-    try (OutputStream out = exchange.getResponseBody()) {
+    try (var out = exchange.getResponseBody()) {
       out.write(bytes.get());
     }
   }
 
   /** The latest camera still as a plain JPEG, for Homebridge/Scrypted to poll. No passcode: a
    *  read, LAN-only like the other image routes, so camera-ffmpeg can fetch it without headers. */
-  private void snapshot(HttpExchange exchange) throws IOException {
-    String query = exchange.getRequestURI().getRawQuery();
-    String portText = query == null ? null : paramValue(query, "port");
+  private void snapshot(final HttpExchange exchange) throws IOException {
+    final var query = exchange.getRequestURI().getRawQuery();
+    final String portText = query == null ? null : paramValue(query, "port");
     Long portId = null;
     if (portText != null && !portText.isBlank()) {
       try {
@@ -239,16 +239,16 @@ public final class DashboardServer implements AutoCloseable {
     exchange.getResponseHeaders().set("Content-Type", "image/jpeg");
     exchange.getResponseHeaders().set("Cache-Control", "no-store");
     exchange.sendResponseHeaders(200, bytes.get().length);
-    try (OutputStream out = exchange.getResponseBody()) {
+    try (var out = exchange.getResponseBody()) {
       out.write(bytes.get());
     }
   }
 
-  private void open(HttpExchange exchange, String gateId, InetAddress remote) throws IOException {
+  private void open(final HttpExchange exchange, final String gateId, final InetAddress remote) throws IOException {
     if (!authorize(exchange, remote)) {
       return;
     }
-    OpenResult result = model.open(gateId);
+    final var result = model.open(gateId);
     switch (result) {
       case OK -> {
         log.info("dashboard: opened gate {}", gateId);
@@ -259,7 +259,7 @@ public final class DashboardServer implements AutoCloseable {
     }
   }
 
-  private void takePicture(HttpExchange exchange, InetAddress remote) throws IOException {
+  private void takePicture(final HttpExchange exchange, final InetAddress remote) throws IOException {
     if (!authorize(exchange, remote)) {
       return;
     }
@@ -272,22 +272,22 @@ public final class DashboardServer implements AutoCloseable {
   }
 
   /** Checks switching is on, the device isn't locked out, and the passcode matches. */
-  private boolean authorize(HttpExchange exchange, InetAddress remote) throws IOException {
+  private boolean authorize(final HttpExchange exchange, final InetAddress remote) throws IOException {
     if (passcode == null) {
       send(exchange, 403, Map.of("error",
           "Opening the gate from the dashboard is off. Set dashboardPasscode in cellgate.config.json."));
       return false;
     }
-    String key = remote.getHostAddress();
-    Failures f = failures.computeIfAbsent(key, k -> new Failures());
+    final var key = remote.getHostAddress();
+    final var f = failures.computeIfAbsent(key, k -> new Failures());
     synchronized (f) {
       if (Instant.now().isBefore(f.lockedUntil)) {
         send(exchange, 429, Map.of("error", "Too many wrong passcodes. Try again in a few minutes."));
         return false;
       }
     }
-    String given = exchange.getRequestHeaders().getFirst("X-Passcode");
-    boolean ok = given != null
+    final var given = exchange.getRequestHeaders().getFirst("X-Passcode");
+    final var ok = given != null
         && MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), passcode);
     if (!ok) {
       synchronized (f) {
@@ -306,7 +306,7 @@ public final class DashboardServer implements AutoCloseable {
   }
 
   /** Private IPv4, IPv6 unique-local, link-local and loopback. */
-  public static boolean isLocal(InetAddress address) {
+  public static boolean isLocal(final InetAddress address) {
     if (address == null) {
       return false;
     }
@@ -319,12 +319,12 @@ public final class DashboardServer implements AutoCloseable {
     return false;
   }
 
-  public static String paramValue(String query, String key) {
-    for (String pair : query.split("&")) {
-      int eq = pair.indexOf('=');
-      String k = eq < 0 ? pair : pair.substring(0, eq);
+  public static String paramValue(final String query, final String key) {
+    for (final var pair : query.split("&")) {
+      final var eq = pair.indexOf('=');
+      final String k = eq < 0 ? pair : pair.substring(0, eq);
       if (k.equals(key)) {
-        String v = eq < 0 ? "" : pair.substring(eq + 1);
+        final String v = eq < 0 ? "" : pair.substring(eq + 1);
         return java.net.URLDecoder.decode(v, StandardCharsets.UTF_8);
       }
     }
@@ -340,8 +340,8 @@ public final class DashboardServer implements AutoCloseable {
    * bridge. JmDNS does not recover, so a restart is the only fix and a failing probe is
    * how the supervisor learns to perform one.
    */
-  private void healthz(HttpExchange exchange) throws IOException {
-    String failure = advertisementFailure.get();
+  private void healthz(final HttpExchange exchange) throws IOException {
+    final var failure = advertisementFailure.get();
     if (failure == null) {
       send(exchange, 200, Map.of("status", "ok", "discoverable", true));
     } else {
@@ -349,12 +349,12 @@ public final class DashboardServer implements AutoCloseable {
     }
   }
 
-  private static void send(HttpExchange exchange, int status, Object body) throws IOException {
-    byte[] bytes = MAPPER.writeValueAsBytes(body);
+  private static void send(final HttpExchange exchange, final int status, final Object body) throws IOException {
+    final var bytes = MAPPER.writeValueAsBytes(body);
     exchange.getResponseHeaders().set("Content-Type", "application/json");
     exchange.getResponseHeaders().set("Cache-Control", "no-store");
     exchange.sendResponseHeaders(status, bytes.length);
-    try (OutputStream out = exchange.getResponseBody()) {
+    try (var out = exchange.getResponseBody()) {
       out.write(bytes);
     }
   }

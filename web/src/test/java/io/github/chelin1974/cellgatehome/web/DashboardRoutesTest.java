@@ -39,8 +39,8 @@ class DashboardRoutesTest {
 
     @Bean
     CellGateConfig spanHomeConfig() throws Exception {
-      java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("cellgate-web-test");
-      java.nio.file.Path file = dir.resolve("cellgate.config.json");
+      final java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("cellgate-web-test");
+      final var file = dir.resolve("cellgate.config.json");
       java.nio.file.Files.writeString(
           file,
           """
@@ -55,7 +55,7 @@ class DashboardRoutesTest {
     }
 
     @Bean
-    CellGateHomeBridge spanHomeBridge(CellGateConfig config) {
+    CellGateHomeBridge spanHomeBridge(final CellGateConfig config) {
       return new CellGateHomeBridge(config);
     }
 
@@ -192,7 +192,7 @@ class DashboardRoutesTest {
   @Test
   @DisplayName("five wrong passcodes lock the address out, beating even a correct one")
   void openLocksOut() throws Exception {
-    for (int attempt = 0; attempt < GateController.MAX_FAILURES; attempt++) {
+    for (var attempt = 0; attempt < GateController.MAX_FAILURES; attempt++) {
       mvc.perform(from(post("/api/gates/g1/open"), "192.168.7.35")
               .header("X-Passcode", "guess")
 )
@@ -209,7 +209,7 @@ class DashboardRoutesTest {
 
   /** Every request needs an address the local-network filter accepts. */
   private static <T extends org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder>
-      T from(T builder, String address) {
+      T from(final T builder, final String address) {
     builder.with(request -> {
       request.setRemoteAddr(address);
       return request;

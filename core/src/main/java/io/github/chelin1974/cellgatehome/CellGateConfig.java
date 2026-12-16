@@ -61,11 +61,11 @@ public final class CellGateConfig {
   public static final List<String> DEFAULT_DOORBELL_RING_EVENTS = List.of("Response Picture");
 
   public static final class ConfigException extends RuntimeException {
-    public ConfigException(String message) {
+    public ConfigException(final String message) {
       super(message);
     }
 
-    public ConfigException(String message, Throwable cause) {
+    public ConfigException(final String message, final Throwable cause) {
       super(message, cause);
     }
   }
@@ -92,7 +92,7 @@ public final class CellGateConfig {
   private CellGateConfig(Raw raw, Path directory) {
     this.email = trimmed(raw.email);
     this.password = raw.password;
-    List<String> missing = new ArrayList<>();
+    final var missing = new ArrayList<String>();
     if (isBlank(email)) {
       missing.add("email");
     }
@@ -157,15 +157,15 @@ public final class CellGateConfig {
     // reports the opening within seconds rather than up to a poll late, and on a unit whose
     // sensor has never reported, this is what would catch it if it ever did - the moments
     // around an opening are the only time there is anything to see. 0 turns it off.
-    long watch = raw.watchAfterOpenSeconds == null
+    final long watch = raw.watchAfterOpenSeconds == null
         ? DEFAULT_WATCH_AFTER_OPEN.toSeconds()
         : Math.max(0, raw.watchAfterOpenSeconds);
     this.watchAfterOpen = Duration.ofSeconds(Math.min(watch, MAX_WATCH_AFTER_OPEN.toSeconds()));
 
     this.doorbell = raw.doorbell == null || raw.doorbell;
-    List<String> ring = new ArrayList<>();
+    final var ring = new ArrayList<String>();
     if (raw.doorbellRingEvents != null) {
-      for (String e : raw.doorbellRingEvents) {
+      for (final var e : raw.doorbellRingEvents) {
         if (e != null && !e.isBlank()) {
           ring.add(e.trim());
         }
@@ -269,7 +269,7 @@ public final class CellGateConfig {
         + ", otlpEndpoint=" + otlpEndpoint + ", storagePath=" + storagePath + "]";
   }
 
-  public static CellGateConfig load(Path file) {
+  public static CellGateConfig load(final Path file) {
     return load(file, null);
   }
 
@@ -281,7 +281,7 @@ public final class CellGateConfig {
    * itself is on a read-only mount and defaulting to its directory would make every write fail.
    * A null or blank override changes nothing.
    */
-  public static CellGateConfig load(Path file, String dataDirectoryOverride) {
+  public static CellGateConfig load(final Path file, final String dataDirectoryOverride) {
     if (!Files.isReadable(file)) {
       throw new ConfigException(
           "cannot read the configuration file " + file.toAbsolutePath()
@@ -296,7 +296,7 @@ public final class CellGateConfig {
     if (!isBlank(dataDirectoryOverride)) {
       raw.dataDirectory = dataDirectoryOverride.strip();
     }
-    Path parent = file.toAbsolutePath().getParent();
+    final var parent = file.toAbsolutePath().getParent();
     return new CellGateConfig(raw, parent == null ? Path.of(".") : parent);
   }
 
@@ -322,14 +322,14 @@ public final class CellGateConfig {
     public Integer watchAfterOpenSeconds;
   }
 
-  private static Duration atLeast(Integer seconds, int fallback, Duration floor) {
-    Duration d = Duration.ofSeconds(seconds == null ? fallback : seconds);
+  private static Duration atLeast(final Integer seconds, final int fallback, final Duration floor) {
+    final Duration d = Duration.ofSeconds(seconds == null ? fallback : seconds);
     return d.compareTo(floor) < 0 ? floor : d;
   }
 
-  private static URI httpUri(String setting, String value) {
+  private static URI httpUri(final String setting, final String value) {
     try {
-      URI uri = URI.create(value);
+      final URI uri = URI.create(value);
       if (("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) && uri.getHost() != null) {
         return uri;
       }
@@ -339,11 +339,11 @@ public final class CellGateConfig {
     throw new ConfigException(setting + " \"" + value + "\" is not an http(s) URL, such as http://localhost:9090.");
   }
 
-  private static String trimmed(String value) {
+  private static String trimmed(final String value) {
     return value == null ? null : value.trim();
   }
 
-  private static boolean isBlank(String value) {
+  private static boolean isBlank(final String value) {
     return value == null || value.isBlank();
   }
 
@@ -354,13 +354,13 @@ public final class CellGateConfig {
    * the same directory. The process working directory is deliberately never involved: it is
    * whatever launched the bridge, and differs between a shell, a systemd unit and a container.
    */
-  private static Path resolveAgainstConfig(Path directory, String configured, String fallback) {
-    Path path = Path.of(isBlank(configured) ? fallback : configured.trim());
+  private static Path resolveAgainstConfig(final Path directory, final String configured, final String fallback) {
+    final Path path = Path.of(isBlank(configured) ? fallback : configured.trim());
     return path.isAbsolute() ? path : directory.resolve(path);
   }
 
   @SuppressWarnings("unused")
-  private static String lower(String v) {
+  private static String lower(final String v) {
     return v.toLowerCase(Locale.ROOT);
   }
 }

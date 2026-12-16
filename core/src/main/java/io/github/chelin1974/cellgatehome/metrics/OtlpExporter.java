@@ -43,7 +43,7 @@ public final class OtlpExporter implements AutoCloseable {
   /** Its own thread, so a slow or unreachable backend never holds up HomeKit. */
   private final ScheduledExecutorService scheduler =
       Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "cellgate-home-metrics");
+        final Thread t = new Thread(r, "cellgate-home-metrics");
         t.setDaemon(true);
         return t;
       });
@@ -52,7 +52,7 @@ public final class OtlpExporter implements AutoCloseable {
   private volatile boolean failing;
   private volatile Instant lastComplaint = Instant.EPOCH;
 
-  public OtlpExporter(URI endpoint, Supplier<List<Point>> source, Duration interval, String version) {
+  public OtlpExporter(final URI endpoint, final Supplier<List<Point>> source, final Duration interval, final String version) {
     this.endpoint = endpoint;
     this.source = source;
     this.interval = interval;
@@ -80,7 +80,7 @@ public final class OtlpExporter implements AutoCloseable {
 
   /** Sends one request now. Returns true when the backend accepted it. */
   public boolean push() {
-    var points = source.get();
+    final var points = source.get();
     if (points.isEmpty()) {
       return false;
     }
@@ -91,13 +91,13 @@ public final class OtlpExporter implements AutoCloseable {
       complain("could not encode metrics: " + e.getMessage());
       return false;
     }
-    HttpRequest request = HttpRequest.newBuilder(endpoint)
+    final var request = HttpRequest.newBuilder(endpoint)
         .timeout(Duration.ofSeconds(10))
         .header("Content-Type", "application/json")
         .POST(HttpRequest.BodyPublishers.ofString(body))
         .build();
     try {
-      HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+      final var response = http.send(request, HttpResponse.BodyHandlers.ofString());
       if (response.statusCode() / 100 == 2) {
         if (failing) {
           log.info("metrics endpoint {} is accepting data again", endpoint);
@@ -105,7 +105,7 @@ public final class OtlpExporter implements AutoCloseable {
         }
         return true;
       }
-      String hint = response.statusCode() == 404
+      final String hint = response.statusCode() == 404
           ? " Is Prometheus running with --web.enable-otlp-receiver?"
           : "";
       complain("metrics endpoint answered HTTP " + response.statusCode() + ": " + truncate(response.body()) + "." + hint);
@@ -117,8 +117,8 @@ public final class OtlpExporter implements AutoCloseable {
     return false;
   }
 
-  private void complain(String message) {
-    Instant now = Instant.now();
+  private void complain(final String message) {
+    final Instant now = Instant.now();
     if (!failing || Duration.between(lastComplaint, now).compareTo(QUIET) >= 0) {
       log.warn("{} Readings are not being recorded until this is fixed; the bridge itself keeps working.", message);
       lastComplaint = now;
@@ -134,7 +134,7 @@ public final class OtlpExporter implements AutoCloseable {
     scheduler.shutdownNow();
   }
 
-  static long nanos(Instant instant) {
+  static long nanos(final Instant instant) {
     return instant.getEpochSecond() * 1_000_000_000L + instant.getNano();
   }
 
@@ -146,8 +146,8 @@ public final class OtlpExporter implements AutoCloseable {
     }
   }
 
-  private static String truncate(String value) {
-    String v = value == null ? "" : value.strip();
+  private static String truncate(final String value) {
+    final String v = value == null ? "" : value.strip();
     return v.length() > 200 ? v.substring(0, 200) + "..." : v;
   }
 }

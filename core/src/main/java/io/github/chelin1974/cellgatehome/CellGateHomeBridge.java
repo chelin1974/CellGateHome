@@ -97,11 +97,11 @@ public final class CellGateHomeBridge implements AutoCloseable {
   private record GateHandle(
       GateAccessory accessory, String name, long unitId, long gatePortId, Long statusPortId) {}
 
-  public CellGateHomeBridge(CellGateConfig config) {
+  public CellGateHomeBridge(final CellGateConfig config) {
     this(config, new CellGateClient(config.email(), config.password(), config.requestTimeout()));
   }
 
-  CellGateHomeBridge(CellGateConfig config, CellGateClient client) {
+  CellGateHomeBridge(final CellGateConfig config, final CellGateClient client) {
     this.config = config;
     this.client = client;
   }
@@ -128,7 +128,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
     }
     client.signIn();
     units = client.devices();
-    final List<GateEntry> gates = discoverGates(units);
+    final var gates = discoverGates(units);
     if (gates.isEmpty()) {
       log.warn("the CellGate account has no gates this bridge can control; nothing to publish.");
       return;
@@ -269,7 +269,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
       return;
     }
     for (final var h : gateHandles) {
-      final Boolean measured = openStateFor(h);
+      final var measured = openStateFor(h);
       noteFirstMeasuredReading(h, measured);
       h.accessory().updateOpen(measured);
     }
@@ -294,7 +294,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
    * button does not multiply the requests to CellGate.
    */
   private void watchAfterOpen() {
-    final Duration window = config.watchAfterOpen();
+    final var window = config.watchAfterOpen();
     if (window.isZero()) {
       return;
     }
@@ -332,7 +332,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
    * all. After this, the gate's state is measured and the assumed-open window stops mattering
    * for it.
    */
-  private void noteFirstMeasuredReading(GateHandle h, Boolean measured) {
+  private void noteFirstMeasuredReading(final GateHandle h, final Boolean measured) {
     if (measured == null || !sensorsThatHaveReported.add(h.gatePortId())) {
       return;
     }
@@ -358,7 +358,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
    * isolated point, which most panels cannot draw.
    */
   private void pushMetricsSoon() {
-    final OtlpExporter active = exporter;
+    final var active = exporter;
     if (active == null) {
       return;
     }
@@ -383,7 +383,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
       return;
     }
     if (doorbellWatcher != null) {
-      final int fired = doorbellWatcher.onActivity(entries);
+      final var fired = doorbellWatcher.onActivity(entries);
       if (fired > 0) {
         log.debug("rang the doorbell {} time(s) from new gate activity", fired);
       }
@@ -423,7 +423,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
    *
    * @return true open, false closed, or null when the sensor reports nothing usable
    */
-  private Boolean openStateFor(GateHandle h) {
+  private Boolean openStateFor(final GateHandle h) {
     for (final var unit : units) {
       if (unit.id() == h.unitId()) {
         return openStateFor(unit, h.statusPortId());
@@ -433,7 +433,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
   }
 
   /** The decision on its own, so it can be tested against a unit without running a bridge. */
-  static Boolean openStateFor(Watchman unit, Long statusPortId) {
+  static Boolean openStateFor(final Watchman unit, final Long statusPortId) {
     if (statusPortId == null) {
       return null;
     }
@@ -451,11 +451,11 @@ public final class CellGateHomeBridge implements AutoCloseable {
    * when it is standing open is a false all-clear, and HomeKit already reads an unknown
    * state as closed.
    */
-  static Boolean looksOpen(String statusText) {
+  static Boolean looksOpen(final String statusText) {
     if (statusText == null) {
       return null;
     }
-    final String s = statusText.toLowerCase(java.util.Locale.ROOT);
+    final var s = statusText.toLowerCase(java.util.Locale.ROOT);
     if (s.contains("open")) {
       return true;
     }
@@ -474,7 +474,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
             unit.location(), unit.hardwareModel());
       }
       for (final var gate : unit.gates()) {
-        final Long statusId = unit.statusSensorFor(gate).map(Watchman.Port::id).orElse(null);
+        final var statusId = unit.statusSensorFor(gate).map(Watchman.Port::id).orElse(null);
         gates.add(new GateEntry(unit, gate, statusId));
       }
     }
@@ -565,11 +565,11 @@ public final class CellGateHomeBridge implements AutoCloseable {
     return Optional.ofNullable(model);
   }
 
-  public void onAdvertisementFailure(Consumer<String> listener) {
+  public void onAdvertisementFailure(final Consumer<String> listener) {
     this.advertisementFailureListener = listener == null ? reason -> {} : listener;
   }
 
-  private void onAdvertisementDead(String reason) {
+  private void onAdvertisementDead(final String reason) {
     try {
       advertisementFailureListener.accept(reason);
     } catch (RuntimeException e) {
@@ -592,7 +592,7 @@ public final class CellGateHomeBridge implements AutoCloseable {
    * state somewhere else quietly took the accessory IDs and the layout number with it. They
    * follow {@code dataDirectory} now, so the three move together or not at all.
    */
-  private Path sibling(String name) {
+  private Path sibling(final String name) {
     return config.dataDirectory().toAbsolutePath().resolve(name);
   }
 

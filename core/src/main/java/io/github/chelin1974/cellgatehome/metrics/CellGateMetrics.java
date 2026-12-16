@@ -21,14 +21,14 @@ public final class CellGateMetrics {
 
   private CellGateMetrics() {}
 
-  public static List<Point> collect(DashboardModel model) {
-    List<Point> points = new ArrayList<>();
-    for (Gate g : model.gates()) {
-      Boolean open = g.accessory().isOpen();
+  public static List<Point> collect(final DashboardModel model) {
+    final var points = new ArrayList<Point>();
+    for (final var g : model.gates()) {
+      final var open = g.accessory().isOpen();
       if (!g.accessory().hasReading() || open == null) {
         continue;
       }
-      Map<String, String> attrs = new LinkedHashMap<>();
+      final var attrs = new LinkedHashMap<String, String>();
       attrs.put("gate", g.name());
       if (g.location() != null && !g.location().isBlank()) {
         attrs.put("location", g.location());
@@ -39,38 +39,38 @@ public final class CellGateMetrics {
     return points;
   }
 
-  public static Map<String, Object> request(List<Point> points, long nowNanos, Map<String, String> resource, String version) {
-    Map<String, Map<String, Object>> metrics = new LinkedHashMap<>();
-    for (Point point : points) {
-      Map<String, Object> metric = metrics.computeIfAbsent(point.name(), name -> {
-        Map<String, Object> m = new LinkedHashMap<>();
+  public static Map<String, Object> request(final List<Point> points, final long nowNanos, final Map<String, String> resource, final String version) {
+    final var metrics = new LinkedHashMap<String, Map<String, Object>>();
+    for (final var point : points) {
+      final var metric = metrics.computeIfAbsent(point.name(), name -> {
+        final var m = new LinkedHashMap<String, Object>();
         m.put("name", name);
         m.put("unit", point.unit());
         m.put("description", point.description());
-        Map<String, Object> gauge = new LinkedHashMap<>();
+        final var gauge = new LinkedHashMap<String, Object>();
         gauge.put("dataPoints", new ArrayList<>());
         m.put("gauge", gauge);
         return m;
       });
       @SuppressWarnings("unchecked")
-      List<Object> dataPoints = (List<Object>) ((Map<String, Object>) metric.get("gauge")).get("dataPoints");
-      Map<String, Object> dp = new LinkedHashMap<>();
+      final var dataPoints = (List<Object>) ((Map<String, Object>) metric.get("gauge")).get("dataPoints");
+      final var dp = new LinkedHashMap<String, Object>();
       dp.put("attributes", attributes(point.attributes()));
       dp.put("timeUnixNano", Long.toString(nowNanos));
       dp.put("asDouble", point.value());
       dataPoints.add(dp);
     }
-    Map<String, Object> scope = new LinkedHashMap<>();
+    final var scope = new LinkedHashMap<String, Object>();
     scope.put("scope", Map.of("name", "io.github.chelin1974.cellgatehome", "version", version));
     scope.put("metrics", new ArrayList<>(metrics.values()));
-    Map<String, Object> resourceMetrics = new LinkedHashMap<>();
+    final var resourceMetrics = new LinkedHashMap<String, Object>();
     resourceMetrics.put("resource", Map.of("attributes", attributes(resource)));
     resourceMetrics.put("scopeMetrics", List.of(scope));
     return Map.of("resourceMetrics", List.of(resourceMetrics));
   }
 
-  private static List<Object> attributes(Map<String, String> values) {
-    List<Object> out = new ArrayList<>();
+  private static List<Object> attributes(final Map<String, String> values) {
+    final var out = new ArrayList<Object>();
     values.forEach((key, value) -> out.add(Map.of("key", key, "value", Map.of("stringValue", value))));
     return out;
   }
