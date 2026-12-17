@@ -76,9 +76,9 @@ public final class Main {
     final var bridge = new CellGateHomeBridge(config);
     Runtime.getRuntime().addShutdownHook(new Thread(bridge::close, "cellgate-home-shutdown"));
 
-    // If the mDNS responder dies the bridge is invisible to Apple Home, and JmDNS does not
-    // recover, so the only fix is a fresh process. Exit non-zero and let the service
-    // manager restart us - cellgate-home.service sets Restart=on-failure, and a Kubernetes
+    // If the mDNS responder dies the bridge advertises again on the current address by
+    // itself. This only fires when that has kept failing for minutes, so a fresh process is
+    // the remaining fix. Exit non-zero and let the service manager restart us - cellgate-home.service sets Restart=on-failure, and a Kubernetes
     // liveness probe on /healthz gets there first. Run by hand without a supervisor, this
     // stops rather than pretending to work.
     bridge.onAdvertisementFailure(

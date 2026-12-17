@@ -62,10 +62,11 @@ public class BridgeLifecycle {
   }
 
   /**
-   * The mDNS responder dying is not recoverable in-process - JmDNS does not come back - so
-   * this publishes BROKEN, which turns {@code /actuator/health/liveness} 503 and gets the pod
-   * restarted. Readiness is left alone: the dashboard still serves and is the only place the
-   * reason can be read.
+   * The bridge puts a lost advertisement back by itself, on the machine's current address. Only
+   * when that has kept failing does it call here, and this publishes BROKEN, which turns
+   * {@code /actuator/health/liveness} 503 so a supervisor can restart the process. Readiness is
+   * left alone: the dashboard still serves and is the only place the reason can be read. If the
+   * bridge gets the advertisement back after all, liveness returns to CORRECT.
    */
   @EventListener(ApplicationReadyEvent.class)
   public void watchAdvertisement() {
@@ -74,6 +75,11 @@ public class BridgeLifecycle {
           log.error("HomeKit advertisement is dead: {}", reason);
           status.advertisementDead(reason);
           AvailabilityChangeEvent.publish(events, this, LivenessState.BROKEN);
+        });
+    bridge.onAdvertisementRestored(
+        () -> {
+          status.running();
+          AvailabilityChangeEvent.publish(events, this, LivenessState.CORRECT);
         });
   }
 
