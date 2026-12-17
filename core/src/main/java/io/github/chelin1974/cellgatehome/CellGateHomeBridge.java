@@ -74,9 +74,23 @@ public final class CellGateHomeBridge implements AutoCloseable {
   private DashboardServer dashboard;
   private volatile DashboardModel model;
   private boolean dashboardServedElsewhere;
-  private MdnsWatchdog mdnsWatchdog;
+  private volatile MdnsWatchdog mdnsWatchdog;
   private JmDNS jmdns;
+  private FileAuthInfo authInfo;
+  private List<HomekitAccessory> homekitAccessories = List.of();
+  private int configurationIndex;
   private volatile Consumer<String> advertisementFailureListener = reason -> {};
+  private volatile Runnable advertisementRestoredListener = () -> {};
+
+  /** How long to wait between attempts to advertise HomeKit again after it was lost. */
+  private static final Duration READVERTISE_RETRY = Duration.ofSeconds(30);
+  /** How long advertising again may keep failing before the failure listener hears of it. */
+  static final Duration READVERTISE_GIVE_UP = Duration.ofMinutes(5);
+
+  /** When the advertisement was lost, while it is being put back; null otherwise. */
+  private Instant lostSince;
+  private String lostReason;
+  private boolean lostReported;
   // volatile: pushMetricsSoon() reads this from a HomeKit or dashboard thread, while start()
   // assigns it on another.
   private volatile OtlpExporter exporter;
@@ -134,21 +148,12 @@ public final class CellGateHomeBridge implements AutoCloseable {
       return;
     }
 
-    final var authInfo = FileAuthInfo.loadOrCreate(config.storagePath());
+    authInfo = FileAuthInfo.loadOrCreate(config.storagePath());
     final InetAddress address = NetworkAddresses.resolve(config.bindAddress());
     if (address.isLoopbackAddress()) {
       log.warn("advertising HomeKit on {}, a loopback address your iPhone cannot reach."
           + " Set \"bindAddress\" to this machine's LAN IP.", address.getHostAddress());
     }
-    // The bridge creates the JmDNS instance itself rather than letting HAP-Java do it: a
-    // delegate - the callback that fires when JmDNS gives up recovering - can only be
-    // installed on an instance we hold. HomekitServer(JmDNS, port) then advertises through
-    // it and binds HTTP to jmdns.getInetAddress(), which is this same address.
-    mdnsWatchdog = new MdnsWatchdog(address, this::onAdvertisementDead);
-    jmdns = mdnsWatchdog.createJmDns(address);
-    server = new HomekitServer(jmdns, config.port());
-    bridge = server.createBridge(authInfo, config.bridgeName(), HomekitAccessoryCategories.BRIDGES,
-        "CellGate", "CellGate HomeKit Bridge", "cellgate-home-bridge", "1.0.0", "1.0.0");
 
     final var ids = AccessoryIds.load(accessoryIdsFile());
     final var accessories = new ArrayList<HomekitAccessory>();
@@ -198,14 +203,12 @@ public final class CellGateHomeBridge implements AutoCloseable {
       gateActivityWatcher = new GateActivityWatcher(byPort, config.assumeOpen());
     }
 
-    accessories.forEach(bridge::addAccessory);
     ids.save();
-    bridge.setConfigurationIndex(LayoutVersion.resolve(layoutFile(), accessories));
+    homekitAccessories = List.copyOf(accessories);
+    configurationIndex = LayoutVersion.resolve(layoutFile(), accessories);
 
-    bridge.start();
+    advertise(address);
     running = true;
-    log.info("HomeKit bridge \"{}\" advertised at {}:{} with {} accessory/ies",
-        config.bridgeName(), address.getHostAddress(), config.port(), accessories.size());
     if (doorbellWatcher != null) {
       log.info("doorbell on: Home will notify when the gate logs {}", config.doorbellRingEvents());
     }
@@ -228,7 +231,6 @@ public final class CellGateHomeBridge implements AutoCloseable {
 
     model = new DashboardModel(dashboardGates, units, client);
     poll(); // first reading before anyone looks
-    mdnsWatchdog.schedule(scheduler, MdnsWatchdog.DEFAULT_PROBE_INTERVAL);
 
     scheduler.scheduleWithFixedDelay(this::poll,
         config.pollInterval().toSeconds(), config.pollInterval().toSeconds(), TimeUnit.SECONDS);
@@ -500,25 +502,9 @@ public final class CellGateHomeBridge implements AutoCloseable {
     if (exporter != null) {
       exporter.close();
     }
-    if (mdnsWatchdog != null) {
-      mdnsWatchdog.stop();
-    }
-    scheduler.shutdownNow();
-    if (bridge != null) {
-      bridge.stop();
-    }
-    if (server != null) {
-      server.stop();
-    }
-    if (jmdns != null) {
-      try {
-        // Ours to close, since start() created it.
-        jmdns.close();
-      } catch (IOException e) {
-        log.debug("could not close JmDNS cleanly: {}", e.getMessage());
-      }
-    }
     running = false;
+    scheduler.shutdownNow();
+    stopAdvertising();
     terminated.countDown();
   }
 
@@ -534,13 +520,6 @@ public final class CellGateHomeBridge implements AutoCloseable {
     return mdnsWatchdog == null ? Optional.empty() : mdnsWatchdog.deadReason();
   }
 
-  /**
-   * Called once if the HomeKit advertisement dies.
-   *
-   * <p>The bridge keeps serving either way, so the dashboard can still show the reason; it
-   * is for the caller to decide what to do. Main exits non-zero so the service manager
-   * restarts a process that cannot recover on its own.
-   */
   /**
    * Stops the bridge starting its own HTTP server for the dashboard.
    *
@@ -565,11 +544,155 @@ public final class CellGateHomeBridge implements AutoCloseable {
     return Optional.ofNullable(model);
   }
 
+  /**
+   * Called once if the HomeKit advertisement dies and the bridge cannot put it back.
+   *
+   * <p>A lost advertisement is first fixed in process: the bridge advertises again on the
+   * machine's current address, which is all a changed address needs. Only when that has kept
+   * failing for {@link #READVERTISE_GIVE_UP} does this fire. The bridge keeps serving and
+   * retrying either way, so the dashboard can still show the reason; it is for the caller to
+   * decide what to do. Main exits non-zero so a service manager restarts it.
+   */
   public void onAdvertisementFailure(final Consumer<String> listener) {
     this.advertisementFailureListener = listener == null ? reason -> {} : listener;
   }
 
+  /** Called once the HomeKit advertisement is working again after it had been given up on. */
+  public void onAdvertisementRestored(final Runnable listener) {
+    this.advertisementRestoredListener = listener == null ? () -> {} : listener;
+  }
+
+  /**
+   * Starts advertising the accessories over HomeKit on {@code address}: a JmDNS responder, the
+   * HAP server bound to the same address, and a watchdog on both.
+   *
+   * <p>The bridge creates the JmDNS instance itself rather than letting HAP-Java do it: a
+   * delegate - the callback that fires when JmDNS gives up recovering - can only be installed
+   * on an instance we hold. HomekitServer(JmDNS, port) then advertises through it and binds
+   * HTTP to jmdns.getInetAddress(), which is this same address.
+   */
+  private void advertise(final InetAddress address) throws IOException {
+    final var watchdog = new MdnsWatchdog(address, this::onAdvertisementDead);
+    final var dns = watchdog.createJmDns(address);
+    try {
+      final var newServer = new HomekitServer(dns, config.port());
+      final var root = newServer.createBridge(authInfo, config.bridgeName(),
+          HomekitAccessoryCategories.BRIDGES, "CellGate", "CellGate HomeKit Bridge",
+          "cellgate-home-bridge", "1.0.0", "1.0.0");
+      homekitAccessories.forEach(root::addAccessory);
+      root.setConfigurationIndex(configurationIndex);
+      root.start();
+      mdnsWatchdog = watchdog;
+      jmdns = dns;
+      server = newServer;
+      bridge = root;
+    } catch (IOException | RuntimeException e) {
+      closeQuietly(dns);
+      throw e;
+    }
+    watchdog.schedule(scheduler, MdnsWatchdog.DEFAULT_PROBE_INTERVAL);
+    log.info("HomeKit bridge \"{}\" advertised at {}:{} with {} accessory/ies",
+        config.bridgeName(), address.getHostAddress(), config.port(), homekitAccessories.size());
+  }
+
+  /**
+   * Takes the HomeKit advertisement down. The dead watchdog is kept, so
+   * {@link #advertisementFailure()} goes on saying why until a new advertisement replaces it.
+   */
+  private void stopAdvertising() {
+    if (mdnsWatchdog != null) {
+      mdnsWatchdog.stop();
+    }
+    if (bridge != null) {
+      bridge.stop();
+      bridge = null;
+    }
+    if (server != null) {
+      server.stop();
+      server = null;
+    }
+    if (jmdns != null) {
+      closeQuietly(jmdns);
+      jmdns = null;
+    }
+  }
+
+  private static void closeQuietly(final JmDNS dns) {
+    try {
+      // Ours to close, since advertise() created it.
+      dns.close();
+    } catch (IOException | RuntimeException e) {
+      log.debug("could not close JmDNS cleanly: {}", Failures.describe(e));
+    }
+  }
+
+  /**
+   * The watchdog saw the advertisement die. The usual cause is the host's address changing
+   * under the bridge - a new DHCP lease, a rotating private Wi-Fi address, Ethernet unplugged
+   * - which leaves JmDNS and the HAP server bound to an address the machine no longer has.
+   * Advertising again from scratch on the current address fixes that without a restart.
+   */
   private void onAdvertisementDead(final String reason) {
+    synchronized (this) {
+      if (lostSince != null) {
+        return; // already re-advertising
+      }
+      lostSince = Instant.now();
+      lostReason = reason;
+    }
+    log.warn("HomeKit advertisement lost, advertising again on the current address: {}", reason);
+    try {
+      // On the scheduler, never inline: this can be JmDNS's own thread, and readvertise()
+      // closes that JmDNS.
+      scheduler.execute(this::readvertise);
+    } catch (java.util.concurrent.RejectedExecutionException e) {
+      // Shutting down.
+    }
+  }
+
+  private synchronized void readvertise() {
+    if (!running || lostSince == null) {
+      return;
+    }
+    stopAdvertising();
+    try {
+      final var address = NetworkAddresses.resolve(config.bindAddress());
+      if (address.isLoopbackAddress() && config.bindAddress() == null) {
+        throw new IOException("no LAN address yet");
+      }
+      advertise(address);
+    } catch (IOException | RuntimeException e) {
+      final var why = Failures.describe(e);
+      if (!lostReported && Duration.between(lostSince, Instant.now()).compareTo(READVERTISE_GIVE_UP) >= 0) {
+        lostReported = true;
+        notifyAdvertisementFailure(lostReason + " Advertising again has failed for "
+            + READVERTISE_GIVE_UP.toMinutes() + " minutes: " + why);
+      }
+      log.warn("could not advertise HomeKit again, retrying in {}s: {}",
+          READVERTISE_RETRY.toSeconds(), why);
+      try {
+        scheduler.schedule(this::readvertise, READVERTISE_RETRY.toSeconds(), TimeUnit.SECONDS);
+      } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+        // Shutting down.
+      }
+      return;
+    }
+    log.info("HomeKit advertisement restored after {}s",
+        Duration.between(lostSince, Instant.now()).toSeconds());
+    final var wasReported = lostReported;
+    lostSince = null;
+    lostReason = null;
+    lostReported = false;
+    if (wasReported) {
+      try {
+        advertisementRestoredListener.run();
+      } catch (RuntimeException e) {
+        log.warn("the advertisement-restored listener failed: {}", Failures.describe(e));
+      }
+    }
+  }
+
+  private void notifyAdvertisementFailure(final String reason) {
     try {
       advertisementFailureListener.accept(reason);
     } catch (RuntimeException e) {

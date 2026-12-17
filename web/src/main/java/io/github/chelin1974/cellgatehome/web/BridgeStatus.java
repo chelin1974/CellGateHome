@@ -21,6 +21,7 @@ public class BridgeStatus {
   public synchronized void running() {
     this.running = true;
     this.problem = null;
+    this.advertisementFailure = null;
   }
 
   /** Not started, but it will be retried. */
@@ -29,7 +30,7 @@ public class BridgeStatus {
     this.problem = reason;
   }
 
-  /** The HomeKit advertisement is dead; only a restart fixes it. */
+  /** The HomeKit advertisement is dead and the bridge has not managed to put it back. */
   public synchronized void advertisementDead(final String reason) {
     this.advertisementFailure = reason;
   }

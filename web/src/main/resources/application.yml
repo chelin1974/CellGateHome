@@ -36,9 +36,10 @@ management:
       # panel reboots, and pointing a readiness probe at it would pull the dashboard out of
       # service exactly when you need it to tell you what is wrong.
       #
-      # The one fault that *does* break liveness is the HomeKit advertisement dying, which
-      # BridgeLifecycle reports by publishing LivenessState.BROKEN. That is not recoverable in
-      # process, so a restart is the only fix.
+      # The one fault that *does* break liveness is the HomeKit advertisement dying and the
+      # bridge failing to put it back for several minutes, which BridgeLifecycle reports by
+      # publishing LivenessState.BROKEN. A changed address - the usual cause - is fixed in
+      # process well before that, by advertising again on the new one.
       probes:
         enabled: true
 
@@ -47,6 +48,10 @@ logging:
     io.github.chelin1974.cellgatehome: INFO
     # HAP-Java logs every HomeKit frame at INFO, which buries everything else.
     io.github.hapjava: WARN
+    # HAP-Java puts a Netty LoggingHandler on its listening socket, which logs a READ and a
+    # READ COMPLETE at INFO for every connection an iPhone or HomePod opens. Routine, and
+    # nothing in them says which accessory or why.
+    io.netty.handler.logging.LoggingHandler: WARN
     # JmDNS 3.5.6 predates HTTPS/SVCB records (DNS type 65, RFC 9460), which printers and
     # Apple devices now put in ordinary mDNS queries. It maps 65 to TYPE_IGNORE and warns
     # "Could not find record type" with a hex dump, for every such packet from any device on
@@ -54,3 +59,5 @@ logging:
     # can act on. Only inbound parsing is quieted; MdnsWatchdog still reports our own
     # advertisement dying, and it is our code, not this logger.
     javax.jmdns.impl.DNSIncoming: ERROR
+    # The same type-65 packets, warned about a second time while the record type is looked up.
+    javax.jmdns.impl.constants.DNSRecordType: ERROR

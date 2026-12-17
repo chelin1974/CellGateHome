@@ -48,10 +48,13 @@ class CellGateClientTest {
   private HttpServer server;
   private CellGateClient client;
   /** What each path last received, decrypted. */
-  private final Map<String, Received> received = new HashMap<>();
+  private final Map<String, Received> received = new java.util.concurrent.ConcurrentHashMap<>();
   /** Canned replies by path: status and body. */
-  private final Map<String, Object[]> replies = new HashMap<>();
+  private final Map<String, Object[]> replies = new java.util.concurrent.ConcurrentHashMap<>();
   private final AtomicInteger logins = new AtomicInteger();
+  /** Requests per path, and how many of the first ones to stall past the client's timeout. */
+  private final Map<String, AtomicInteger> hits = new java.util.concurrent.ConcurrentHashMap<>();
+  private final Map<String, Integer> stallFirst = new java.util.concurrent.ConcurrentHashMap<>();
 
   record Received(String method, Map<String, String> query, JsonNode body, String rawBody,
       Map<String, String> headers) {}
@@ -64,6 +67,8 @@ class CellGateClientTest {
 
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext("/", this::handle);
+    // Several threads, so a retry is not queued behind a reply the test is stalling.
+    server.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(4));
     server.start();
     final var local = "http://127.0.0.1:" + server.getAddress().getPort();
     client = new CellGateClient("owner@example.com", "pw", new CellGateCrypto(keys.getPublic()),
@@ -99,6 +104,16 @@ class CellGateClientTest {
     received.put(path, new Received(exchange.getRequestMethod(), query, body, raw, headers));
     if (path.endsWith("/userlogin")) {
       logins.incrementAndGet();
+    }
+    final int hit = hits.computeIfAbsent(path, k -> new AtomicInteger()).incrementAndGet();
+    if (hit <= stallFirst.getOrDefault(path, 0)) {
+      try {
+        Thread.sleep(1_000);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      exchange.close();
+      return;
     }
 
     final var reply = replies.getOrDefault(path, new Object[] {200, ""});
@@ -230,6 +245,48 @@ class CellGateClientTest {
 
     replies.put("/api/Portal/LogImageUpload", new Object[] {404, ""});
     assertTrue(client.image("gone.jpg").isEmpty());
+  }
+
+  /** A client whose read timeout the stalled replies run past. */
+  private CellGateClient impatientClient() {
+    final var local = "http://127.0.0.1:" + server.getAddress().getPort();
+    return new CellGateClient("owner@example.com", "pw", new CellGateCrypto(keys.getPublic()),
+        Duration.ofMillis(300), Map.of(
+            CellGateClient.ACCOUNTKIT, local,
+            CellGateClient.DEVICE_ACTION, local,
+            CellGateClient.LOG, local));
+  }
+
+  @Test
+  void aReadThatTimesOutIsAskedOnceMore() {
+    final var impatient = impatientClient();
+    impatient.signIn();
+    stallFirst.put("/api/Dashboard/getModules", 1);
+
+    assertEquals(1, impatient.devices().size());
+    assertEquals(2, hits.get("/api/Dashboard/getModules").get());
+  }
+
+  @Test
+  void aReadThatTimesOutTwiceFailsNamingTheTimeout() {
+    final var impatient = impatientClient();
+    impatient.signIn();
+    stallFirst.put("/api/Dashboard/getModules", 2);
+
+    final var e = assertThrows(CellGateException.class, impatient::devices);
+    assertTrue(e.getMessage().startsWith("could not reach CellGate: "), e.getMessage());
+    assertTrue(!e.getMessage().contains("null"), e.getMessage());
+    assertEquals(2, hits.get("/api/Dashboard/getModules").get());
+  }
+
+  @Test
+  void aTriggerThatTimesOutIsNeverSentTwice() {
+    final var impatient = impatientClient();
+    final Watchman unit = impatient.devices().get(0);
+    stallFirst.put("/api/EVOhttp/EVOWTMMomentaryActuationRequest", 1);
+
+    assertThrows(CellGateException.class, () -> impatient.triggerGate(unit, unit.gates().get(0)));
+    assertEquals(1, hits.get("/api/EVOhttp/EVOWTMMomentaryActuationRequest").get());
   }
 
   @Test

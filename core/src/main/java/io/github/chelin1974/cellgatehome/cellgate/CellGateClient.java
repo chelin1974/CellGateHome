@@ -1,5 +1,6 @@
 package io.github.chelin1974.cellgatehome.cellgate;
 
+import io.github.chelin1974.cellgatehome.Failures;
 import io.github.chelin1974.cellgatehome.cellgate.portal.ApiClient;
 import io.github.chelin1974.cellgatehome.cellgate.portal.ApiException;
 import io.github.chelin1974.cellgatehome.cellgate.portal.api.ActionsApi;
@@ -189,7 +190,7 @@ public final class CellGateClient {
 
   /** Every Watchman unit on the account, with its ports. */
   public List<Watchman> devices() {
-    return call("getModules", s -> Watchman.from(devicesApi.getModules(
+    return read("getModules", s -> Watchman.from(devicesApi.getModules(
         crypto.encrypt("UserId=" + s.userId() + "&AccountID=0"), encryptedKey(s),
         RESPONSE_TYPE, csrf(s), headers(s))));
   }
@@ -227,7 +228,7 @@ public final class CellGateClient {
    * out and the server answers {@code Count: 0} - the same as an account with no activity.
    */
   public List<LogEntry> activity(final int count) {
-    return call("getLogs", s -> {
+    return read("getLogs", s -> {
       final var plaintext = new GetLogsPlaintext(1, count, s.accountId(), s.username(),
           List.of("CreatedOn DESC"), new LogFilter(null, null, null, null, null, null, null,
               null, null, null, null, null, null, null),
@@ -257,7 +258,7 @@ public final class CellGateClient {
 
   /** The latest picture on each camera port, as the dashboard shows them; empty, never null. */
   public List<PortImage> cameraImages(final List<Long> cameraPortIds, final Integer timezoneId) {
-    return call("getPortsImage", s -> {
+    return read("getPortsImage", s -> {
       final var plaintext = new PortsImagePlaintext(timezoneId == null ? 0 : timezoneId, cameraPortIds);
       final var reply = devicesApi.getPortsImage(
           encryptedBody(plaintext, s.key()), RESPONSE_TYPE, csrf(s), headers(s));
@@ -268,7 +269,7 @@ public final class CellGateClient {
   /** Fetches a stored image's bytes by its attachment name, or empty if it isn't there. */
   public Optional<byte[]> image(final String attachment) {
     try {
-      return call("getLogImage", s -> {
+      return read("getLogImage", s -> {
         // The raw name goes into the plaintext query; the whole query is encrypted, so no
         // escaping here.
         final var file = activityApi.getLogImage(crypto.encrypt("filename=" + attachment),
@@ -303,12 +304,37 @@ public final class CellGateClient {
     }
   }
 
+  /** Runs a call once: for actions, which must never be sent twice. */
   private <T> T call(final String operation, final Call<T> call) {
     try {
       return call.run(session());
     } catch (ApiException e) {
       throw failure(operation, e);
     }
+  }
+
+  /**
+   * Runs a read, trying once more if the first attempt never got an answer.
+   *
+   * <p>The portal now and then lets a request run past the read timeout and answers the next
+   * one at once. Asking again straight away turns that into a slightly slow poll instead of a
+   * missed one and a warning. Only for reads: asking twice changes nothing. An answer that came
+   * back - any HTTP status, or a reply that would not parse - is not retried.
+   */
+  private <T> T read(final String operation, final Call<T> call) {
+    try {
+      return call.run(session());
+    } catch (ApiException e) {
+      if (!isTransportFailure(e)) {
+        throw failure(operation, e);
+      }
+      log.debug("{} got no answer, asking once more: {}", operation, Failures.describe(e.getCause()));
+    }
+    return call(operation, call);
+  }
+
+  private static boolean isTransportFailure(final ApiException e) {
+    return e.getCode() == 0 && e.getCause() instanceof IOException;
   }
 
   private CellGateException failure(final String operation, final ApiException e) {
@@ -332,7 +358,7 @@ public final class CellGateClient {
     if (cause instanceof JacksonException) {
       return new CellGateException("could not read CellGate's reply to " + operation, cause);
     }
-    return new CellGateException("could not reach CellGate: " + cause.getMessage(), cause);
+    return new CellGateException("could not reach CellGate: " + Failures.describe(cause), cause);
   }
 
   /**
