@@ -5,6 +5,7 @@ import jakarta.annotation.PreDestroy;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntConsumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.availability.AvailabilityChangeEvent;
@@ -30,9 +31,22 @@ public class BridgeLifecycle {
   /** Long enough not to hammer an unreachable cloud, short enough to recover unattended. */
   private static final long RETRY_SECONDS = 60;
 
+  /** The CLI's exit status for the same failure, so both flavours read the same in a log. */
+  static final int ADVERTISEMENT_DEAD_EXIT = 70;
+
   private final CellGateHomeBridge bridge;
   private final BridgeStatus status;
   private final ApplicationEventPublisher events;
+
+  /**
+   * Ends the process. Replaced in tests.
+   *
+   * <p>From a thread of its own, because {@code System.exit} runs the shutdown hooks and waits
+   * for them, and Spring's hook closes this bean, which shuts down the bridge's scheduler - the
+   * very thread the watchdog reports the failure on.
+   */
+  IntConsumer exit =
+      status -> new Thread(() -> System.exit(status), "cellgate-bridge-exit").start();
 
   private final ScheduledExecutorService retries =
       Executors.newSingleThreadScheduledExecutor(
@@ -61,26 +75,36 @@ public class BridgeLifecycle {
     retries.execute(this::attemptStart);
   }
 
-  /**
-   * The bridge puts a lost advertisement back by itself, on the machine's current address. Only
-   * when that has kept failing does it call here, and this publishes BROKEN, which turns
-   * {@code /actuator/health/liveness} 503 so a supervisor can restart the process. Readiness is
-   * left alone: the dashboard still serves and is the only place the reason can be read. If the
-   * bridge gets the advertisement back after all, liveness returns to CORRECT.
-   */
   @EventListener(ApplicationReadyEvent.class)
   public void watchAdvertisement() {
-    bridge.onAdvertisementFailure(
-        reason -> {
-          log.error("HomeKit advertisement is dead: {}", reason);
-          status.advertisementDead(reason);
-          AvailabilityChangeEvent.publish(events, this, LivenessState.BROKEN);
-        });
+    bridge.onAdvertisementFailure(this::advertisementDead);
     bridge.onAdvertisementRestored(
         () -> {
           status.running();
           AvailabilityChangeEvent.publish(events, this, LivenessState.CORRECT);
         });
+  }
+
+  /**
+   * The bridge puts a lost advertisement back by itself, on the machine's current address. Only
+   * when that has kept failing does it call here, so a fresh process is the remaining fix: this
+   * publishes BROKEN, then exits non-zero.
+   *
+   * <p>BROKEN alone is not enough. It turns {@code /actuator/health/liveness} and
+   * {@code /healthz} 503, which Kubernetes acts on, but nothing else does: Docker only marks
+   * the container unhealthy and leaves it running ({@code restart: unless-stopped} acts on an
+   * exit, never on a failed healthcheck), and systemd's {@code Restart=on-failure} likewise
+   * waits for the process to end. Exiting is what the CLI flavour already does at this point,
+   * and every supervisor restarts a process that has exited non-zero. The reason is in the log.
+   *
+   * <p>Visible for tests.
+   */
+  void advertisementDead(final String reason) {
+    log.error("HomeKit advertisement is dead: {}", reason);
+    status.advertisementDead(reason);
+    AvailabilityChangeEvent.publish(events, this, LivenessState.BROKEN);
+    log.error("exiting so the service manager restarts the bridge");
+    exit.accept(ADVERTISEMENT_DEAD_EXIT);
   }
 
   private void attemptStart() {

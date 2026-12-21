@@ -237,6 +237,11 @@ are multicast to `224.0.0.251:5353` on the local link; without it the Home app n
 the bridge, and a bridge that was already paired stops resolving and shows every accessory
 as "No Response".
 
+The bridge checks every minute that it still answers Bonjour queries for itself. If it stops,
+it first advertises again on the machine's current address; if that keeps failing it exits
+with status 70, so Docker, systemd or Kubernetes starts it afresh. Look for `HomeKit
+advertisement is dead` in the log.
+
 So both run on the host's network — `network_mode: host` under Docker, `hostNetwork: true`
 in Kubernetes. That in turn means:
 
